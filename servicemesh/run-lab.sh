@@ -133,25 +133,33 @@ if $ON_SERVER; then
     run "ISTIO_HTTP_NODEPORT=\$(kubectl get svc istio-ingressgateway -n istio-system -o jsonpath='{.spec.ports[?(@.name==\"http2\")].nodePort}'); sudo iptables -t nat -I PREROUTING 1 -p tcp --dport 80 -j DNAT --to-destination \$(minikube ip):\$ISTIO_HTTP_NODEPORT"
     run "ISTIO_HTTP_NODEPORT=\$(kubectl get svc istio-ingressgateway -n istio-system -o jsonpath='{.spec.ports[?(@.name==\"http2\")].nodePort}'); sudo iptables -I FORWARD 1 -p tcp -d \$(minikube ip) --dport \$ISTIO_HTTP_NODEPORT -j ACCEPT"
     run "sudo netfilter-persistent save"
+    SHOP_URL="http://${HOST}"
 else
     note "skipping iptables forwarding — only needed on the university server"
     log "  (section 3 iptables skipped – not on university server)"
+    SHOP_URL="http://$(minikube ip):$(kubectl get svc istio-ingressgateway -n istio-system -o jsonpath='{.spec.ports[?(@.name=="http2")].nodePort}')"
+    note "local access — shop via Istio gateway: ${SHOP_URL}"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 hdr "4 · CREATING ISTIO GATEWAY AND VIRTUALSERVICE"
 run "kubectl apply -f frontend-gateway.yaml"
-gui "open http://${HOST} in a browser — confirm the shop loads through the Istio gateway"
+gui "open ${SHOP_URL} in a browser — confirm the shop loads through the Istio gateway"
 run "kubectl logs -n istio-system deployment/istio-ingressgateway --tail=50"
 
 # ─────────────────────────────────────────────────────────────────────────────
 hdr "5 · OBSERVABILITY ADDONS (Grafana, Prometheus, Jaeger, Kiali)"
-ISTIO_DIR="$(ls -d $ISTIO_DIR_GLOB 2>/dev/null | head -1)"
+ISTIO_DIR="$(ls -d $ISTIO_DIR_GLOB 2>/dev/null | head -1 || true)"
+if [[ -z "$ISTIO_DIR" || ! -d "$ISTIO_DIR/samples/addons" ]]; then
+    note "no local istio-*/samples/addons found — downloading istio release for addon manifests"
+    run "curl -L https://istio.io/downloadIstio | sh -"
+    ISTIO_DIR="$(ls -d $ISTIO_DIR_GLOB 2>/dev/null | head -1 || true)"
+fi
 if [[ -n "$ISTIO_DIR" && -d "$ISTIO_DIR/samples/addons" ]]; then
     run "kubectl apply -f ${ISTIO_DIR}/samples/addons/"
 else
-    note "no local istio-*/samples/addons found — download the istio release if missing"
-    log "  (samples/addons not found locally – skipped, download istio release manually)"
+    note "still no samples/addons found after download attempt — observability addons skipped"
+    log "  (samples/addons not found – skipped)"
 fi
 run "kubectl wait --for=condition=ready pod --all -n istio-system --timeout=300s"
 run "kubectl get pods -n istio-system"
@@ -164,10 +172,26 @@ run "kubectl get svc grafana kiali tracing -n istio-system"
 if $ON_SERVER; then
     note "forwarding Grafana (3000), Kiali (20001), Jaeger (16686) via iptables"
     run "GRAFANA_NODEPORT=\$(kubectl get svc grafana -n istio-system -o jsonpath='{.spec.ports[0].nodePort}'); KIALI_NODEPORT=\$(kubectl get svc kiali -n istio-system -o jsonpath='{.spec.ports[0].nodePort}'); JAEGER_NODEPORT=\$(kubectl get svc tracing -n istio-system -o jsonpath='{.spec.ports[0].nodePort}'); MINIKUBE_IP=\$(minikube ip); sudo iptables -t nat -I PREROUTING 1 -p tcp --dport 3000 -j DNAT --to-destination \$MINIKUBE_IP:\$GRAFANA_NODEPORT; sudo iptables -t nat -I PREROUTING 1 -p tcp --dport 20001 -j DNAT --to-destination \$MINIKUBE_IP:\$KIALI_NODEPORT; sudo iptables -t nat -I PREROUTING 1 -p tcp --dport 16686 -j DNAT --to-destination \$MINIKUBE_IP:\$JAEGER_NODEPORT; sudo iptables -I FORWARD 1 -p tcp -d \$MINIKUBE_IP --dport \$GRAFANA_NODEPORT -j ACCEPT; sudo iptables -I FORWARD 1 -p tcp -d \$MINIKUBE_IP --dport \$KIALI_NODEPORT -j ACCEPT; sudo iptables -I FORWARD 1 -p tcp -d \$MINIKUBE_IP --dport \$JAEGER_NODEPORT -j ACCEPT"
-    note "Grafana  http://${HOST}:3000  ·  Kiali  http://${HOST}:20001  ·  Jaeger  http://${HOST}:16686"
+    GRAFANA_URL="http://${HOST}:3000"
+    KIALI_URL="http://${HOST}:20001"
+    JAEGER_URL="http://${HOST}:16686/jaeger/"
+    note "Grafana  ${GRAFANA_URL}  ·  Kiali  ${KIALI_URL}  ·  Jaeger  ${JAEGER_URL}"
     gui "open Grafana/Kiali/Jaeger above — confirm all three load and show the mesh"
 else
     note "skipping iptables forwarding — only needed on the university server"
+    MINIKUBE_IP="$(minikube ip)"
+    GRAFANA_NODEPORT="$(kubectl get svc grafana -n istio-system -o jsonpath='{.spec.ports[0].nodePort}' 2>/dev/null || true)"
+    KIALI_NODEPORT="$(kubectl get svc kiali -n istio-system -o jsonpath='{.spec.ports[0].nodePort}' 2>/dev/null || true)"
+    JAEGER_NODEPORT="$(kubectl get svc tracing -n istio-system -o jsonpath='{.spec.ports[0].nodePort}' 2>/dev/null || true)"
+    if [[ -n "$GRAFANA_NODEPORT" && -n "$KIALI_NODEPORT" && -n "$JAEGER_NODEPORT" ]]; then
+        GRAFANA_URL="http://${MINIKUBE_IP}:${GRAFANA_NODEPORT}"
+        KIALI_URL="http://${MINIKUBE_IP}:${KIALI_NODEPORT}"
+        JAEGER_URL="http://${MINIKUBE_IP}:${JAEGER_NODEPORT}/jaeger/"
+        note "local access — Grafana  ${GRAFANA_URL}  ·  Kiali  ${KIALI_URL}  ·  Jaeger  ${JAEGER_URL}"
+        gui "open Grafana/Kiali/Jaeger above — confirm all three load and show the mesh"
+    else
+        note "grafana/kiali/tracing services not found — addons weren't deployed, skipping GUI check"
+    fi
 fi
 
 note "registering the jaeger tracing extension provider (demo profile doesn't define it)"
@@ -256,7 +280,7 @@ run "kubectl delete authorizationpolicy productcatalog-access"
 
 note "--- default-deny: block ALL traffic to ALL services (demonstration only) ---"
 run "kubectl apply -f default-deny-policy.yaml"
-gui "open http://${HOST} — app should be broken; Kiali should show all connections red with RBAC errors"
+gui "open ${SHOP_URL} — app should be broken; Kiali should show all connections red with RBAC errors"
 run "kubectl delete authorizationpolicy deny-all"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -264,7 +288,7 @@ hdr "8 · FAULT INJECTION AND CIRCUIT BREAKER"
 note "--- 5s delay on 50% of currencyservice requests ---"
 run "kubectl apply -f currencyservice-delay.yaml"
 run "kubectl logs deployment/frontend -c server --tail=20" 20
-gui "open http://${HOST} (expect 5+s page loads); check Grafana p95/p99 spike to ~5000ms and Jaeger for a >5s currencyservice span"
+gui "open ${SHOP_URL} (expect 5+s page loads); check Grafana p95/p99 spike to ~5000ms and Jaeger for a >5s currencyservice span"
 run "kubectl delete virtualservice currencyservice-delay"
 
 note "--- HTTP 503 abort on 30% of mesh-internal frontend traffic ---"
@@ -327,7 +351,7 @@ note "--- baseline metrics collection (sidecars injected, mTLS PERMISSIVE) ---"
 run "kubectl apply -f mtls-permissive-policy.yaml"
 run "kubectl top pods --sort-by=memory > baseline-resources.txt; cat baseline-resources.txt"
 run "kubectl top nodes > baseline-nodes.txt; cat baseline-nodes.txt"
-note "Grafana Explore (http://${HOST}:3000), run each PromQL query below and record the value:"
+note "Grafana Explore (${GRAFANA_URL}), run each PromQL query below and record the value:"
 gui "sum(rate(istio_requests_total{destination_service=\"frontend.default.svc.cluster.local\"}[1m])) — frontend req/s"
 gui "histogram_quantile(0.50, sum(rate(istio_request_duration_milliseconds_bucket{destination_service=\"frontend.default.svc.cluster.local\"}[1m])) by (le)) — P50 latency (ms)"
 gui "histogram_quantile(0.95, sum(rate(istio_request_duration_milliseconds_bucket{destination_service=\"frontend.default.svc.cluster.local\"}[1m])) by (le)) — P95 latency (ms)"
@@ -364,7 +388,7 @@ run "kubectl top pods -n istio-system"
 
 note "--- latency breakdown with distributed tracing ---"
 run "kubectl set env deployment/loadgenerator USERS=50"
-gui "Jaeger (http://${HOST}:16686): service frontend.default, find a multi-service trace (e.g. checkout), expand it — record per-span Istio/Envoy overhead"
+gui "Jaeger (${JAEGER_URL}): service frontend.default, find a multi-service trace (e.g. checkout), expand it — record per-span Istio/Envoy overhead"
 
 # ─────────────────────────────────────────────────────────────────────────────
 hdr "DONE"

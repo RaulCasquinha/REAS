@@ -332,3 +332,8 @@ TSWLatexianTemp*
 
 ## REAS wordpress lab: the currently-applied config, not a template to keep
 wordpress/active/
+
+## REAS servicemesh lab: downloaded release bundle, run logs, and demo clone
+servicemesh/istio-*/
+lab_output_*.log
+kuber/microservices-demo/
