@@ -1,0 +1,190 @@
+\subsection{Load Balancing and Web Caching (WordPress)}
+\label{sec:wp-results}
+
+\textbf{Status: configurations written, not yet benchmarked.} The three Docker Compose stacks
+(\texttt{wordpress/01-single-service}, \texttt{02-load-balancing}, \texttt{03-backend-bottleneck})
+and the switcher script \texttt{wordpress/apply-config.sh} exist, but no JMeter run has been
+recorded against any of them. Every measured value below is therefore marked
+\pending{\ldots}; nothing in this subsection is estimated or invented.
+
+% -----------------------------------------------------------------
+\subsubsection{Topology}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+  \node[ext] (jm) {Apache JMeter\\(load-testing host)};
+  \node[svc, right=of jm] (ng) {Nginx\\reverse proxy / LB\\:80};
+  \node[svc, right=1.3cm of ng] (w2) {wordpress2};
+  \node[svc, above=of w2] (w1) {wordpress1};
+  \node[svc, below=of w2] (w3) {wordpress3};
+  \node[db, right=1.3cm of w2] (g2) {db2};
+  \node[db, above=of g2] (g1) {db\\(bootstrap)};
+  \node[db, below=of g2] (g3) {db3};
+  \draw[call] (jm) -- node[above,font=\scriptsize]{HTTP} (ng);
+  \foreach \w in {w1,w2,w3} \draw[call] (ng) -- (\w);
+  \foreach \w in {w1,w2,w3} \draw[call] (\w) -- (g1);
+  \draw[<->] (g1) -- (g2); \draw[<->] (g2) -- (g3);
+  \draw[<->] (g3.east) to[bend right=40] (g1.east);
+  \begin{scope}[on background layer]
+    \node[draw,dashed,fit=(g1)(g3),inner sep=6pt,label=below:{\scriptsize Galera \texttt{wp\_cluster}}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Final stage (\texttt{03-backend-bottleneck}). Stage 01 is a single \texttt{wordpress}
+container on :80 with one MariaDB; stage 02 adds Nginx and three WordPress replicas sharing one
+MariaDB and one \texttt{wp\_data} volume.}
+\end{figure}
+
+% -----------------------------------------------------------------
+\subsubsection{Configuration}
+
+\textbf{Nginx load balancer} (\texttt{wordpress/02-load-balancing/nginx.conf}, round-robin by
+default; the upstream is named after the lab host as the brief requires):
+
+\begin{verbatim}
+upstream reas-g04.dyn.users.fil.isel.pt {
+  # least_conn;   # or ip_hash;  -- toggled per experiment
+  server wordpress1;  server wordpress2;  server wordpress3;
+}
+server {
+  listen 80;
+  location / {
+    proxy_pass http://reas-g04.dyn.users.fil.isel.pt;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+}
+\end{verbatim}
+
+\textbf{WordPress replicas} share the \texttt{wp\_data} volume, so uploads, plugins and the
+session files WordPress keeps on disk are the same whichever replica serves a request. This is
+what makes round-robin safe without sticky sessions.
+
+\textbf{Galera cluster} (\texttt{03-backend-bottleneck/docker-compose.yml}): three
+\texttt{mariadb:11} nodes with \texttt{--wsrep-on=ON}, row-based binlog,
+\texttt{innodb-autoinc-lock-mode=2} and \texttt{mariabackup} SST. \texttt{db} bootstraps the
+cluster with \texttt{--wsrep-new-cluster}; \texttt{db2}/\texttt{db3} join through
+\texttt{gcomm://db,db2,db3} and only start once \texttt{db} is healthy. The flag must be removed
+before restarting \texttt{db} while the other nodes run, or it forks a new cluster UUID.
+Cluster health check: \texttt{SHOW GLOBAL STATUS LIKE 'wsrep\_\%'}
+(\texttt{wsrep\_cluster\_size}~=~3) \pending{capture output}.
+
+\textbf{Known gaps against the brief:}
+\begin{itemize}[nosep]
+  \item All three WordPress replicas still point at \texttt{WORDPRESS\_DB\_HOST=db}, so the
+        other two Galera nodes only replicate and never serve queries. The brief asks to connect
+        WordPress to each DB node (e.g.\ \texttt{wordpress1}$\rightarrow$\texttt{db},
+        \texttt{wordpress2}$\rightarrow$\texttt{db2}, \texttt{wordpress3}$\rightarrow$\texttt{db3}).
+        \pending{fix compose file}
+  \item No frontend/backend network split yet: Nginx can currently reach the database
+        containers. \pending{add \texttt{frontend}/\texttt{backend} networks}
+  \item No Nginx caching configuration exists yet. \pending{add \texttt{proxy\_cache} stage}
+\end{itemize}
+
+% -----------------------------------------------------------------
+\subsubsection{JMeter test plan}
+
+The same plan must be reused for every scenario so results are comparable. It was first
+validated against a public server and an internal ISEL server, as the brief recommends.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Threads (users) & \pending{} \\
+Ramp-up period & \pending{} \\
+Loop count / duration & \pending{} \\
+Sampled requests (recorded journey) & \pending{} \\
+Client machine / network path & \pending{} \\
+\bottomrule
+\end{tabular}
+\caption{JMeter test-plan parameters (identical across all WordPress scenarios).}
+\end{table}
+
+% -----------------------------------------------------------------
+\subsubsection{Performance metrics per scenario}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Scenario & Req/s & Avg resp. (ms) & Errors (\%) & CPU (\%) & Memory \\
+\midrule
+1 WordPress container        & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+3 WordPress + Nginx (RR)     & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+3 WordPress + least\_conn    & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+3 WordPress + ip\_hash       & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+3 WordPress + Galera cluster & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
++ Nginx caching              & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+\bottomrule
+\end{tabular}
+\caption{JMeter results. CPU/memory from \texttt{docker stats} during each run.}
+\end{table}
+
+For the caching scenario, also record the cache status header (e.g.\
+\texttt{X-Cache-Status: HIT/MISS}) and the hit ratio. \pending{caching evidence}
+
+% -----------------------------------------------------------------
+\subsubsection{Load-balancing algorithm evaluation}
+
+\begin{itemize}[nosep]
+  \item \textbf{Round-robin} (default) sends requests to each upstream in turn. It works well when
+        every request costs about the same and every backend is identical, which is the case
+        for three identical WordPress containers.
+  \item \textbf{least\_conn} picks the upstream with the fewest active connections. It helps when
+        request cost varies, for example cheap cached pages mixed with slow admin or search pages.
+  \item \textbf{ip\_hash} pins each client IP to one upstream (sticky sessions). It is not needed
+        here because the volume is shared. With JMeter it is also a trap: every thread comes from
+        the same client IP, so all load lands on one replica and the result looks like the
+        single-container baseline.
+\end{itemize}
+\pending{compare measured results against these expectations}
+
+% -----------------------------------------------------------------
+\subsubsection{Benefits of horizontal scaling and load balancing}
+
+\pending{quantify the throughput and latency gain from 1 to 3 replicas.} Scaling the web tier only
+helps until the shared MariaDB instance saturates. The Galera stage isolates that effect: if
+throughput rises from stage 02 to stage 03, the database was the bottleneck; if it does not, the
+limit is the PHP workers or the host CPU.
+
+% -----------------------------------------------------------------
+\subsubsection{Optimization recommendations}
+
+\pending{number of backend containers and cache settings, based on the measured knee of the
+throughput curve and the cache hit ratio.}
+
+% -----------------------------------------------------------------
+\subsubsection{Additional features: health checks, SSL termination, sticky sessions}
+
+\begin{itemize}[nosep]
+  \item \textbf{Health checks:} open-source Nginx only does \emph{passive} checks
+        (\texttt{max\_fails}/\texttt{fail\_timeout} on each \texttt{server} line). A failing
+        backend is skipped after errors, but never probed in advance. Active checks need
+        Nginx Plus or an external tool. Compose's own \texttt{healthcheck} only restarts or gates
+        containers and does not tell Nginx anything.
+  \item \textbf{SSL termination:} terminating TLS at Nginx keeps the WordPress containers
+        HTTP-only and puts certificates in one place. It is also a prerequisite for HTTP/2
+        (\texttt{listen 443 ssl http2}) and HTTP/3/QUIC (bonus) \pending{optional bonus}.
+  \item \textbf{Sticky sessions:} available via \texttt{ip\_hash} (or \texttt{hash \$cookie\_\ldots}).
+        They are not needed while sessions live on the shared volume or in the database, and they
+        hurt balance (see above).
+\end{itemize}
+
+% -----------------------------------------------------------------
+\subsubsection{Production considerations}
+
+\begin{itemize}[nosep]
+  \item \textbf{Security:} split frontend and backend networks so only WordPress reaches the
+        database, never publish database ports, and move the hard-coded passwords
+        (\texttt{reas2024}) into Docker secrets.
+  \item \textbf{Reliability:} Nginx itself is now a single point of failure. Production needs two
+        instances behind a VIP (keepalived) or a cloud load balancer. Galera needs an odd node
+        count (3) to keep quorum after one node fails.
+  \item \textbf{Zero-downtime updates:} Compose has no rolling update. Replicas have to be
+        updated one at a time while Nginx's passive checks route around the restarting container.
+        This gap is what motivates the Kubernetes chapter (Section~\ref{sec:k8s-results}).
+\end{itemize}

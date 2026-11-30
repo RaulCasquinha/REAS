@@ -1,0 +1,19 @@
+\section{Conclusion}
+
+\textbf{Kubernetes} (complete, from \texttt{kuber/lab\_output\_20261102\_170604.log}): manual
+scaling, an HPA scale-up from 1 to 2 replicas about two minutes after load crossed the 50\%
+target, a zero-downtime rolling update and rollback (revisions 1$\rightarrow$2$\rightarrow$3), probe-driven
+self-healing at start-up, and DNS service discovery all worked as declared, with 0\% errors from
+10 to 200 simulated users. The most useful finding was a limitation: the new
+\texttt{currencyservice} replica received almost no traffic because kube-proxy balances gRPC per
+connection, so HPA's average CPU fell without the load actually being shared. Remaining items
+(explicit pod-kill test, scale-down timing, JMeter journeys, 1/3/5-replica throughput) are
+marked in Section~\ref{sec:k8s-results}.
+
+\textbf{WordPress / load balancing} and \textbf{Service Mesh}: configurations and automation are
+in place (\texttt{wordpress/}, \texttt{servicemesh/}), and every result the brief requires has a
+reserved, clearly marked place in Sections~\ref{sec:wp-results} and~\ref{sec:mesh-results}.
+Running the benchmarks will fill them. The main open question is the one the brief poses: for an
+application of Online Boutique's size, is the service mesh's added complexity justified by its
+traffic-management and security gains over plain Kubernetes Services? The gRPC imbalance we
+measured suggests that, for this application at least, part of the answer is yes.

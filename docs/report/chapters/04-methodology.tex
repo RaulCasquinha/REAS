@@ -1,0 +1,29 @@
+\section{Methodology}
+
+\textbf{Environment.} All experiments run on the lab VM \texttt{reas-g04.dyn.fil.isel.pt} (Ubuntu
+24.04, Docker). The WordPress chapter uses Docker Compose directly; the Kubernetes and Service Mesh
+chapters use a single-node Minikube cluster (\texttt{--driver=docker --cpus=4 --memory=8192}).
+The VM is shared lab infrastructure, so absolute numbers include noise from other tenants. We
+compare configurations run back-to-back with identical parameters rather than reading single
+values in isolation.
+
+\textbf{WordPress chapter.} Three self-contained Compose stacks (\texttt{wordpress/01-single-service},
+\texttt{02-load-balancing}, \texttt{03-backend-bottleneck}) are switched with
+\texttt{wordpress/apply-config.sh}, which tears down the running stack and starts the chosen one.
+Apache JMeter runs on a separate client machine with one test plan (same threads, ramp-up and
+loop count) for every scenario. Per run we record requests per second, average response time,
+error \%, and container CPU/memory from \texttt{docker stats}.
+
+\textbf{Kubernetes chapter.} Automated with \texttt{kuber/run-lab.sh}, which walks through 11
+numbered stages (cluster start, deployment, exploration, ingress, metrics, manual scaling, HPA,
+load-generator experiments, rolling update/rollback, health checks, service discovery) and
+\texttt{tee}s every command and its output to a timestamped log. Each load level
+(USERS = 10, 50, 100, 200) is held for 120 s before HPA, pod and Locust statistics are read.
+The canonical run is \texttt{lab\_output\_20261102\_170604.log}, the only one of the 11 captured
+runs that completes all stages. Earlier runs failed on Docker-daemon/Minikube start-up races or
+were stopped while the ingress/iptables setup was being fixed.
+
+\textbf{Service Mesh chapter.} \texttt{servicemesh/run-lab.sh} follows the same logged,
+group-number-parameterized pattern in 9 stages that mirror the brief. Its logs and the
+Prometheus/Grafana queries listed in Section~\ref{sec:mesh-results} will be the source of that
+chapter's numbers.

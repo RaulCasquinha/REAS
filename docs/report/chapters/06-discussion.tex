@@ -1,0 +1,43 @@
+\section{Discussion}
+
+\textbf{Three ways to load-balance.} The project used three different load balancers, each at a
+different layer:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{2.6cm}p{3.6cm}p{3.6cm}p{3.6cm}}
+\toprule
+ & Nginx (WordPress) & Kubernetes Service & Istio / Envoy \\
+\midrule
+Layer & L7 reverse proxy & L4 (kube-proxy, per connection) & L7 sidecar (per request) \\
+Algorithms & RR, least\_conn, ip\_hash & random/RR over endpoints & RR, LEAST\_REQUEST, RANDOM, consistent hash \\
+Backend list & Static, hand-edited & Automatic (label selector) & Automatic + subsets/weights \\
+Health & Passive (\texttt{max\_fails}) & Readiness probes & Probes + outlier detection \\
+gRPC/HTTP/2 & Per request if proxied as HTTP/2 & \textbf{Pinned per connection} & Per request \\
+Cost & One proxy & Almost free & One proxy per pod + control plane \\
+\bottomrule
+\end{tabular}
+\caption{Load-balancing approaches compared.}
+\end{table}
+
+The one measured comparison so far comes from the Kubernetes chapter. After HPA added a
+second \texttt{currencyservice} replica, kube-proxy left it almost idle (1m vs 66m CPU) because the
+callers' gRPC connections were already open to the first pod. That is the main argument for L7
+balancing in a gRPC microservice architecture, and the Istio least-request experiment is set up to
+test it. \pending{compare with the Istio LB measurement.}
+
+\textbf{Scaling only helps at the bottleneck.} In both architectures, adding replicas of a tier
+that is not the bottleneck does not help: extra WordPress containers do nothing once MariaDB
+saturates (hence the Galera stage), and extra frontend pods do nothing if currencyservice is the
+hot path. \pending{WordPress numbers to confirm the database-bottleneck hypothesis.}
+
+\textbf{Complexity grows with each layer.} Compose $\rightarrow$ Kubernetes $\rightarrow$ Istio adds
+automation (self-healing, autoscaling, rolling updates, then mTLS, canaries and tracing), but each
+step adds moving parts and resource overhead. Kubernetes' system pods alone request about one
+core on our node before any application runs. The right choice depends on the number of services
+and the operational guarantees needed, not on which tool is newest.
+
+\textbf{Threats to validity.} Single-node Minikube on a shared VM; closed-loop Locust load that
+measures user think time as much as capacity; metrics-server lag right after scaling events; and a
+single canonical run per experiment, so there is no variance estimate.

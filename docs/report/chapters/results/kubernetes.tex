@@ -1,0 +1,344 @@
+\subsection{Container Orchestration with Kubernetes}
+\label{sec:k8s-results}
+
+All figures in this subsection come from the complete automated run
+\texttt{kuber/lab\_output\_20261102\_170604.log} (host \texttt{reas-g04}, Minikube v1.39.0,
+Kubernetes v1.37.0, containerd 2.3.4, \texttt{--cpus=4 --memory=8192}). Items the brief asks for
+that this run did not capture are marked \pending{\ldots}.
+
+% =================================================================
+\subsubsection{Architecture}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+  \node[ext] (user) {Browser / JMeter};
+  \node[ext, right=of user] (ing) {Ingress (nginx)\\\texttt{reas-g04...}};
+  \node[svc, right=of ing] (fe) {frontend\\Go :8080};
+  \node[ext, below=of user] (lg) {loadgenerator\\Locust};
+  % right column
+  \node[svc, right=1.4cm of fe, yshift=2.2cm] (ad) {adservice\\Java};
+  \node[svc, below=of ad] (rec) {recommendation\\Python};
+  \node[svc, below=of rec] (pc) {productcatalog\\Go};
+  \node[svc, below=of pc] (cur) {currencyservice\\Node.js};
+  \node[svc, below=of cur] (ship) {shipping\\Go};
+  \node[svc, below=of ship] (cart) {cartservice\\C\#};
+  \node[svc, below=1.0cm of fe] (co) {checkout\\Go};
+  \node[svc, below=of co] (pay) {payment\\Node.js};
+  \node[svc, below=of pay] (em) {email\\Python};
+  \node[db,  right=0.8cm of cart] (redis) {redis-cart};
+  \draw[call] (user) -- (ing); \draw[call] (ing) -- (fe); \draw[call] (lg) -| (fe);
+  \foreach \t in {ad,rec,pc,cur,ship,cart} \draw[call] (fe.east) -- (\t.west);
+  \draw[call] (fe) -- (co);
+  \draw[call,dashed] (co.east) -- (pc.west); \draw[call,dashed] (co.east) -- (cur.west);
+  \draw[call,dashed] (co.east) -- (ship.west); \draw[call,dashed] (co.east) -- (cart.west);
+  \draw[call] (co) -- (pay); \draw[call] (pay) -- (em);
+  \draw[call] (rec.east) to[bend left=40] (pc.east);
+  \draw[call] (cart) -- (redis);
+  \begin{scope}[on background layer]
+    \node[draw,dotted,fit=(ing)(fe)(ad)(cart)(em)(redis)(lg),inner sep=8pt,
+          label={[font=\scriptsize]above:Minikube node (namespace \texttt{default}), CoreDNS + kube-proxy}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Online Boutique on Minikube. Solid arrows are calls from \texttt{frontend}; dashed arrows are
+calls made by \texttt{checkoutservice} while placing an order (it also calls payment and email). All
+service-to-service traffic is gRPC; only \texttt{frontend} speaks HTTP.}
+\end{figure}
+
+\textbf{Exploration questions (brief, ``Deploying Google Online Boutique''):}
+\begin{enumerate}[nosep]
+  \item \emph{Pods and microservices.} 12 pods, one per Deployment: the 10 application services,
+        \texttt{redis-cart} (cart storage) and \texttt{loadgenerator}. The pod name prefix is the
+        Deployment name (\texttt{currencyservice-d49b9844d-nwqhq} = Deployment
+        \texttt{currencyservice}, ReplicaSet hash \texttt{d49b9844d}). All 12 were \texttt{1/1
+        Running} on the single \texttt{minikube} node with pod IPs in \texttt{10.244.0.0/16}.
+  \item \emph{currencyservice.} 1 replica; image
+        \texttt{.../currencyservice:v0.10.4}; requests 100m CPU / 64Mi, limits 200m / 128Mi; gRPC
+        liveness and readiness probes on port 7000; runs as non-root with a read-only root
+        filesystem and all capabilities dropped.
+  \item \emph{frontend Service type.} \texttt{frontend} is \texttt{ClusterIP} (10.99.21.211, port
+        80$\rightarrow$8080). Only in-cluster clients (the Ingress controller and the load
+        generator) need it, so it gets no external port. External access uses a second Service,
+        \texttt{frontend-external}, of type \texttt{LoadBalancer}. Minikube has no cloud load
+        balancer, so it stays \texttt{<pending>} and falls back to NodePort 31028.
+        Alternatives: \texttt{NodePort} (fixed high port on every node), \texttt{LoadBalancer} (cloud
+        L4 load balancer), or, as used here, an \texttt{Ingress} (L7 host/path routing through one
+        controller, with TLS termination in one place).
+  \item \emph{Configuration.} There are no ConfigMaps or Secrets. Configuration is plain
+        \texttt{env} entries in each Deployment's pod template, e.g.\ \texttt{frontend} gets
+        \texttt{CURRENCY\_SERVICE\_ADDR=currencyservice:7000},
+        \texttt{PRODUCT\_CATALOG\_SERVICE\_ADDR=productcatalogservice:3550}, etc. These are
+        DNS names of Services, never IPs, which is what makes service discovery work.
+\end{enumerate}
+
+% =================================================================
+\subsubsection{Manifests: Deployments, Services and resources}
+
+Each microservice in \texttt{release/kubernetes-manifests.yaml} is a Deployment plus a Service plus
+a ServiceAccount:
+\begin{itemize}[nosep]
+  \item The \textbf{Deployment} declares the desired state (replicas, pod template, probes,
+        resources) and the rollout strategy (\texttt{RollingUpdate}, 25\% max surge / 25\% max
+        unavailable). A ReplicaSet per template revision does the actual pod management.
+  \item The \textbf{Service} gives a stable virtual IP and DNS name in front of the changing set of
+        pod IPs selected by label (\texttt{app=currencyservice}). kube-proxy load-balances
+        connections across the ready endpoints.
+  \item \textbf{Resources}: \emph{requests} are what the scheduler reserves and what HPA measures
+        against; \emph{limits} are enforced by the kubelet (CPU throttled, memory OOM-killed).
+\end{itemize}
+
+\begin{verbatim}
+# currencyservice (excerpt, as deployed)
+containers:
+- name: server
+  image: us-central1-docker.pkg.dev/google-samples/microservices-demo/currencyservice:v0.10.4
+  ports: [{containerPort: 7000, name: grpc}]
+  env:   [{name: PORT, value: "7000"}, {name: DISABLE_PROFILER, value: "1"}]
+  readinessProbe: {grpc: {port: 7000}}     # period 10s, timeout 1s, failureThreshold 3
+  livenessProbe:  {grpc: {port: 7000}}
+  resources:
+    requests: {cpu: 100m, memory: 64Mi}
+    limits:   {cpu: 200m, memory: 128Mi}
+\end{verbatim}
+
+The node's \texttt{Allocated resources} at baseline were 2620m CPU requested (65\% of 4 cores)
+and 1878Mi memory (11\%). Requests, not real usage (520m), decide whether a new pod can be
+scheduled. This leaves about 1.4 cores of requestable headroom, enough for roughly 13 more
+pods of the 100m size. That ceiling bounds both manual scaling and HPA on this node.
+
+External access: the \texttt{boutique-ingress} Ingress
+(\texttt{kuber/boutique-ingress.yaml}) routes host \texttt{reas-g04.dyn.fil.isel.pt}, path
+\texttt{/}, to \texttt{frontend:80}. The ingress-nginx controller is exposed as NodePort
+(80:32554), and VM port 80 is DNAT'ed to \texttt{192.168.49.2:80} with iptables.
+
+% =================================================================
+\subsubsection{Performance metrics}
+
+\textbf{Baseline resource consumption per service} (\texttt{kubectl top pods}, default load of
+USERS=10, before any scaling):
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrr|lrr}
+\toprule
+Service & CPU & Mem & Service & CPU & Mem \\
+\midrule
+frontend        & 17m & 27Mi  & recommendation & 9m & 66Mi \\
+adservice       & 14m & 123Mi & productcatalog & 8m & 28Mi \\
+currencyservice & 12m & 70Mi  & cartservice    & 7m & 73Mi \\
+loadgenerator   & 5m  & 80Mi  & redis-cart     & 3m & 30Mi \\
+checkout        & 2m  & 22Mi  & email / payment / shipping & 2m & 67/67/21Mi \\
+\midrule
+\multicolumn{6}{l}{Node total: 520m CPU (13\%), 2122Mi memory (13\%)} \\
+\bottomrule
+\end{tabular}
+\caption{Idle-ish baseline. \texttt{adservice} (JVM) has the largest memory footprint;
+\texttt{frontend} the largest CPU use.}
+\end{table}
+
+\textbf{Load-generator results per load level} (Locust aggregate line after 2 minutes at each level;
+the counters reset at each level because \texttt{kubectl set env} restarts the load-generator pod):
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrrrrrr}
+\toprule
+USERS & Requests & Fails & Avg (ms) & Median (ms) & Max (ms) & Req/s & Req/s per user \\
+\midrule
+10  & 271  & 0 (0\%) & 18 & 16 & 76  & 2.2  & 0.22 \\
+50  & 2106 & 0 (0\%) & 24 & 16 & 345 & 10.2 & 0.20 \\
+100 & 2866 & 0 (0\%) & 42 & 22 & 323 & 22.4 & 0.22 \\
+200 & 2050 & 0 (0\%) & 45 & 24 & 418 & 28.0 & 0.14 \\
+\bottomrule
+\end{tabular}
+\caption{Throughput, latency and error rate under increasing load (\texttt{currencyservice} HPA active).}
+\end{table}
+
+\textbf{Reading the numbers.} Locust users pause between tasks, so this is a closed-loop test:
+throughput grows with the number of users, not with server capacity. Up to 100 users, req/s per
+user is constant (about 0.2), so the cluster keeps up. At 200 users it drops to 0.14. Either the
+system starts to saturate or the 2-minute window still includes Locust's ramp-up; the flat
+latency growth (42$\rightarrow$45 ms average) points to the latter. The brief's expected
+150--200 req/s at USERS=200 was not reached. The error rate stayed at 0\% at every level.
+The slowest endpoints were the ones that call \texttt{currencyservice} and
+\texttt{cartservice} (\texttt{POST /cart} 65 ms, \texttt{POST /setCurrency} 58 ms,
+\texttt{POST /cart/checkout} 56 ms at USERS=200), against 35--45 ms for product pages.
+
+\pending{JMeter user-journey test (browse $\rightarrow$ add to cart $\rightarrow$ checkout) with the
+same plan as the WordPress chapter, and a resource-constrained scenario.}
+\pending{per-service \texttt{kubectl top pods} under USERS=200, to confirm which service saturates
+first.}
+
+% =================================================================
+\subsubsection{Scaling experiments}
+
+\paragraph{Manual scaling of frontend (1 / 3 / 5 replicas).}
+\texttt{kubectl scale} produced the expected ReplicaSet events (\texttt{Scaled up \ldots{} from 1
+to 3}, \texttt{from 3 to 5}, \texttt{from 5 to 1}), and \texttt{kubectl wait} confirmed every new
+pod Ready within the 60 s timeout. The \texttt{frontend} Service picks up the new pod IPs as
+endpoints automatically. \textbf{Caveat:} the \texttt{kubectl top pods -l app=frontend} snapshot
+taken right after each scale-up shows only the original pod (17m / 27Mi). This is
+metrics-server lag: new pods are not scraped for 15--60 s. It is not evidence of a single-pod
+bottleneck, and these snapshots cannot show how load was spread across replicas.
+\pending{re-run 1/3/5 with a steady load (e.g.\ USERS=100) held 2 minutes per step, recording
+Locust req/s, latency and per-pod CPU, so the three cases can be compared.}
+
+\paragraph{HPA: concepts.}
+\begin{itemize}[nosep]
+  \item \emph{Why resource requests are mandatory.} HPA's \texttt{Utilization} target is a
+        percentage \emph{of the request}. With no request there is nothing to divide by, and HPA
+        reports \texttt{<unknown>} and never scales.
+  \item \emph{What ``50\% CPU utilization'' means.} The average across all currencyservice pods of
+        (CPU used / CPU requested). With a 100m request, 50\% means 50 millicores per pod, i.e.\
+        5\% of one core, not half a core.
+  \item \emph{How HPA computes replicas.} Every 15 s:
+        $\text{desired} = \lceil \text{current} \times \text{currentUtil} / \text{targetUtil} \rceil$,
+        clamped to [min, max], and ignored when the ratio is within the 10\% tolerance band.
+        Observed: at 67\% with 1 replica, $\lceil 1 \times 67/50 \rceil = 2$, matching the scale-up.
+        At 50\% with 2 replicas, $\lceil 2 \times 50/50 \rceil = 2$, so it stays put, matching what
+        we saw.
+  \item \emph{Stabilization window.} HPA uses the highest recommendation of the last N seconds
+        before acting. Defaults: 0 s for scale-up (react at once) and 300 s for scale-down (wait
+        5 minutes of consistently lower load). This is what prevents flapping.
+\end{itemize}
+
+\paragraph{HPA: observed timeline.}
+HPA: \texttt{currencyservice-hpa}, min 1, max 5, target 50\% CPU. Times are HPA age.
+\begin{table}[H]
+\centering
+\begin{tabular}{rllll}
+\toprule
+t & Load event & HPA CPU & Replicas & Per-pod CPU \\
+\midrule
+0:03  & HPA created (USERS=10)          & 12\% & 1 & -- \\
+2:09  & USERS=10 held 2 min             & 14\% & 1 & 11m \\
+$\sim$4:10 & USERS$\rightarrow$50       &      &   & \\
+6:08  & USERS=50 held 2 min             & 45\% & 1 & 47m \\
+$\sim$6:30 & USERS$\rightarrow$100      &      &   & \\
+$\sim$8:14 & \textbf{HPA scale-up 1$\rightarrow$2} (pod \texttt{nqch7} created) & & 2 & \\
+8:30  & USERS=100 held 2 min            & 67\% & 2 (new pod 16 s old) & 67m (old pod) \\
+$\sim$8:50 & USERS$\rightarrow$200      &      &   & \\
+11:00 & USERS=200 held 2 min            & 33\% & 2 & 66m / \textbf{1m} \\
+12:00 & USERS=200 (watch)               & 50\% & 2 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Load events $\rightarrow$ HPA decisions $\rightarrow$ CPU $\rightarrow$ replicas.}
+\end{table}
+
+\textbf{Critical analysis.}
+\begin{itemize}[nosep]
+  \item \emph{Reaction time:} about 1.5--2 minutes from the USERS=100 step to the new pod. This
+        is mostly the load generator ramping up plus metrics-server's scrape interval; HPA itself
+        acted on the first reading above target. Not too slow for this workload.
+  \item \emph{The second replica did almost no work.} At USERS=200 the old pod used 66m and the new
+        one 1m, so the ``33\%'' average is $(66+1)/2$. The extra replica \emph{halved the metric
+        without halving the load}. The cause is gRPC: \texttt{frontend} and \texttt{checkout} keep
+        long-lived HTTP/2 connections to \texttt{currencyservice}, and kube-proxy balances only
+        when a connection is opened. Existing connections stay pinned to the old pod. Kubernetes
+        Services alone cannot fix this; it needs client-side or L7 (per-request) balancing, which
+        is exactly what the Istio chapter adds.
+  \item \emph{Flapping:} none. One scale-up, held for the rest of the run, and the metric settled
+        at the target (50\%). Scale-down was not observed, because the run ended within the
+        300 s scale-down window after USERS was reset to 10. \pending{watch scale-down after
+        USERS$\rightarrow$10 for at least 6 minutes and record its time.}
+  \item \emph{Tuning:} because of the connection pinning, CPU-based HPA on a gRPC backend over-reports
+        success. Options: scale on request rate (custom metric) instead of CPU, lower the target
+        to about 40\% to leave headroom for the slow balancing, and set
+        \texttt{behavior.scaleDown.stabilizationWindowSeconds} to about 120 s in this lab so
+        scale-down can be observed.
+\end{itemize}
+
+\paragraph{Bottleneck services.}
+\texttt{currencyservice} is the hot spot: it is called on every page render (price conversion) and
+during checkout. It is the only service whose CPU rose sharply with load (11m$\rightarrow$67m,
+over its 50m HPA target), and the endpoints that depend on it are the slowest. \texttt{frontend}
+is the other candidate, as the single HTTP entry point for every request.
+\pending{confirm with per-service top under USERS=200.}
+
+% =================================================================
+\subsubsection{Operational capabilities}
+
+\paragraph{Rolling update (zero downtime).}
+\texttt{frontend} was updated from \texttt{v0.10.4} (revision 1) to \texttt{v0.10.2} (revision 2)
+with \texttt{kubectl set image}. With 1 replica, 25\% max surge rounds \emph{up} to 1 and 25\%
+max unavailable rounds \emph{down} to 0. Kubernetes therefore starts the new pod first and removes
+the old one only after the new one passes its readiness probe (\texttt{GET /\_healthz}). The log
+shows exactly that sequence: ``1 old replicas are pending termination'', then ``successfully
+rolled out'', with events \texttt{Scaled up frontend-6cff5f85b5 from 0 to 1} followed 16 s later
+by \texttt{Scaled down frontend-7f5f76b5ff from 1 to 0}. At no point were there zero ready
+endpoints. \pending{external proof of zero downtime: a continuous \texttt{curl}/JMeter loop
+through the Ingress during the update, reporting 0 failed requests.}
+
+\paragraph{Rollback.}
+\texttt{kubectl rollout undo} restored \texttt{v0.10.4}. The history went from $\{1,2\}$ to
+$\{2,3\}$: the rollback did not reuse revision 1 but re-published its pod template as
+\emph{revision 3}, and revision 1 disappeared because two revisions cannot share a template. So
+revisions only ever increase, as the brief asks to verify. The old ReplicaSet
+(\texttt{7f5f76b5ff}) was scaled back up rather than recreated, which is why the rollback took
+about 10 s.
+
+\paragraph{Health checks and self-healing.}
+\begin{table}[H]
+\centering
+\begin{tabular}{llll}
+\toprule
+Service & Probe & Settings & Action on failure \\
+\midrule
+frontend        & HTTP \texttt{GET :8080/\_healthz} & delay 10s, period 10s, timeout 1s, 3 fails & \\
+currencyservice & gRPC health \texttt{:7000}         & delay 0s, period 10s, timeout 1s, 3 fails & \\
+\midrule
+\multicolumn{4}{l}{Readiness failure $\rightarrow$ pod removed from Service endpoints;
+liveness failure $\rightarrow$ container restarted.} \\
+\bottomrule
+\end{tabular}
+\caption{Health-check configuration.}
+\end{table}
+
+Observed effectiveness: during start-up, readiness probes failed on several services
+(\texttt{shippingservice}, \texttt{recommendationservice}: ``failed to connect \ldots{} within 1s'';
+\texttt{redis-cart}: ``connection refused''), and \texttt{cartservice}'s liveness probe failed
+twice. In every case the pod was kept out of the Service until it was ready, and all 12 pods
+reached \texttt{1/1 Running} with no manual action. Every pod also shows \texttt{RESTARTS 1}:
+after the Minikube node itself restarted, the kubelet recreated all containers from the
+declared state. \pending{explicit pod-failure test: \texttt{kubectl delete pod} on a frontend pod
+(and/or kill the process) and record the time until a replacement is Ready.}
+
+\paragraph{Service discovery.}
+\texttt{nslookup productcatalogservice} from the \texttt{redis-cart} pod resolved to
+\texttt{productcatalogservice.default.svc.cluster.local} $\rightarrow$ \texttt{10.110.139.60}
+(the ClusterIP; endpoint \texttt{10.244.0.8:3550}) via CoreDNS at \texttt{10.96.0.10}. The
+NXDOMAIN lines before it are the resolver walking the search-domain list, not a failure.
+
+% =================================================================
+\subsubsection{Kubernetes vs Docker Compose}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{3.2cm}p{5.3cm}p{5.3cm}}
+\toprule
+Aspect & Docker Compose (WordPress chapter) & Kubernetes (this chapter) \\
+\midrule
+Deployment complexity & One YAML file, one host, \texttt{docker compose up}. Minutes to learn. &
+  Control plane, about 35 objects for Online Boutique, Ingress, iptables forwarding. Days to learn. \\
+Management overhead & Almost none; 0 system pods. &
+  9 \texttt{kube-system} pods, about 1 core requested before any app pod. \\
+Scaling & Manual: edit file or \texttt{--scale}, hand-edit Nginx upstreams. &
+  \texttt{kubectl scale} or HPA; Services update endpoints automatically. \\
+Reliability & \texttt{restart: always} only; no readiness gating; single host. &
+  Liveness/readiness probes, rescheduling, multi-node capable. \\
+Updates & Stop/start; downtime unless done by hand behind a load balancer. &
+  Rolling update with surge and readiness gating; one-command rollback. \\
+Service discovery & Container-name DNS on one host. &
+  Cluster DNS + virtual IPs + L4 load balancing. \\
+\bottomrule
+\end{tabular}
+\caption{Kubernetes vs Docker Compose.}
+\end{table}
+
+\textbf{When is Kubernetes justified?} When an application has several independently scaled
+services, needs zero-downtime releases, or must survive node failures. All three apply to
+Online Boutique's 11 services. For a single WordPress site on one host, Compose plus Nginx
+covers the need at a fraction of the operational cost, and Kubernetes would be overkill. This
+run also showed that Kubernetes does not solve everything: per-request balancing of gRPC traffic
+(the HPA finding above) needs another layer.
