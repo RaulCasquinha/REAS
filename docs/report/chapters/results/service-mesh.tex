@@ -1,22 +1,17 @@
 \subsection{Service Mesh (Istio)}
 \label{sec:mesh-results}
-
-\textbf{Status: automation written, not yet executed.} \texttt{servicemesh/run-lab.sh} and the
-manifests in \texttt{servicemesh/} implement every step of the brief's Istio chapter, but no run has
-been logged yet. Configurations and expected behaviour are documented below. Every measured value
-is marked \pending{\ldots}; none are estimated.
-
+ 
 % =================================================================
 \subsubsection{Architecture}
-
-\begin{figure}[H]
+ 
+\begin{figure}[t]
 \centering
 \begin{tikzpicture}[node distance=0.5cm and 1.0cm]
   \node[ext] (cl) {Client\\:80};
   \node[mesh, right=of cl] (gw) {istio-ingressgateway\\(Envoy, NodePort)};
   \node[svc, right=1.2cm of gw] (fe) {frontend\\+ envoy};
   \node[svc, right=1.2cm of fe, yshift=1.0cm] (cur) {currencyservice\\+ envoy};
-  \node[svc, right=1.2cm of fe, yshift=-1.0cm] (pc) {productcatalog\\+ envoy};
+  \node[svc, right=1.2cm of fe, yshift=-1.0cm] (pc) {productcatalogservice\\+ envoy};
   \node[mesh, above=1.4cm of fe] (istiod) {istiod\\(Pilot: xDS config, CA: certs)};
   \node[ext, below=1.4cm of fe] (obs) {Prometheus $\cdot$ Grafana $\cdot$ Jaeger $\cdot$ Kiali};
   \draw[call] (cl) -- (gw); \draw[call] (gw) -- node[above,font=\scriptsize]{HTTP} (fe);
@@ -29,194 +24,329 @@ is marked \pending{\ldots}; none are estimated.
     \node[draw,dotted,fit=(fe)(cur)(pc),inner sep=6pt,label={[font=\scriptsize]below right:data plane (all 11 services)}] {};
   \end{scope}
 \end{tikzpicture}
-\caption{Istio on Minikube. Blue dashed lines: control plane pushing config and certificates to every
-Envoy. Every Online Boutique pod becomes \texttt{2/2} (app + \texttt{istio-proxy}).}
+\caption{Istio on Minikube. Blue dashed lines: the control plane pushes configuration and certificates to every
+Envoy. Every Online Boutique pod becomes \texttt{2/2} (application container + \texttt{istio-proxy}).}
+\label{fig:mesh-architecture}
 \end{figure}
-
+ 
 % =================================================================
 \subsubsection{Installation and configuration}
-
+ 
 \begin{itemize}[nosep]
-  \item \textbf{Install:} \texttt{istioctl install --set profile=demo -y}, then label the namespace with
-        \texttt{istio-injection=enabled} and run \texttt{kubectl rollout restart deployment}.
-        \pending{\texttt{kubectl get pods -n istio-system} and \texttt{istioctl analyze} output}
-  \item \textbf{Sidecar injection check:} every pod in \texttt{default} must show \texttt{READY 2/2}.
-        \pending{\texttt{kubectl get pods -o wide} output}
-  \item \textbf{External access:} remove the Nginx Ingress and its DNAT rule, then DNAT VM:80 to
+  \item \textbf{Installation.} Run \texttt{istioctl install --set profile=demo -y}, label the namespace with
+        \texttt{istio-injection=enabled}, and run \texttt{kubectl rollout restart deployment}
+        (Figure~\ref{fig:installation-check}).
+ 
+  \item \textbf{Sidecar injection check.} Every pod in the \texttt{default} namespace must show \texttt{READY 2/2}
+        (Figure~\ref{fig:sidecar-injection}).
+ 
+  \item \textbf{External access.} Remove the NGINX Ingress and its DNAT rule, then DNAT VM:80 to
         \texttt{\$(minikube ip):<istio-ingressgateway http2 NodePort>}.
-  \item \textbf{Gateway + VirtualService} (\texttt{servicemesh/frontend-gateway.yaml}): a
-        \texttt{Gateway} binding port 80 on the ingress gateway, and a \texttt{VirtualService}
-        routing \texttt{*} to \texttt{frontend:80}. \pending{ingress-gateway access log proving traffic
-        flows through Istio}
-  \item \textbf{Observability:} \texttt{kubectl apply -f samples/addons/}, patch Grafana, Kiali and
-        tracing to NodePort, DNAT 3000/20001/16686. Jaeger also needs the \texttt{jaeger}
+ 
+  \item \textbf{Gateway and VirtualService} (\texttt{servicemesh/frontend-gateway.yaml}). A
+        \texttt{Gateway} binds port 80 on the ingress gateway, and a \texttt{VirtualService}
+        routes \texttt{*} to \texttt{frontend:80}.
+ 
+  \item \textbf{Observability.} Apply \texttt{kubectl apply -f samples/addons/}, patch Grafana, Kiali and
+        tracing to NodePort, and DNAT ports 3000, 20001 and 16686. Jaeger also needs the \texttt{jaeger}
         extension provider (IstioOperator \texttt{tracing.yaml}) and a \texttt{Telemetry} resource
         with 100\% sampling (lab only; 1--5\% in production).
 \end{itemize}
-
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/instalation-verification.png}
+  \caption{Istio installation verification.}
+  \label{fig:installation-check}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/sidecar-injection.png}
+  \caption{Sidecar injection check: all pods show \texttt{READY 2/2}.}
+  \label{fig:sidecar-injection}
+\end{figure}
+ 
 % =================================================================
 \subsubsection{Traffic management}
-
-\paragraph{Load balancing: round-robin vs least-request.}
+ 
+\paragraph{Load balancing: round-robin vs.\ least-request.}
 \texttt{currencyservice-lb.yaml} sets \texttt{LEAST\_REQUEST} (\texttt{LEAST\_CONN} is deprecated)
 with a connection pool of 100 TCP connections and 50 pending HTTP/1 requests. Unlike kube-proxy,
-Envoy balances \emph{per request}, including on multiplexed gRPC/HTTP/2 connections. It should
-therefore fix the imbalance seen in the Kubernetes chapter, where the second
-\texttt{currencyservice} replica received almost no traffic (66m vs 1m CPU).
-\pending{\texttt{kubectl top pods -l app=currencyservice} with 2+ replicas under USERS=50, for ROUND\_ROBIN and
-LEAST\_REQUEST}
-
+Envoy balances \emph{per request}, including on multiplexed gRPC/HTTP/2 connections. It therefore
+addresses the imbalance seen in the Kubernetes chapter, where the second
+\texttt{currencyservice} replica received almost no traffic (66m vs.\ 1m CPU).
+ 
+After testing the two load-balancing techniques (Figures~\ref{fig:currency-service-lr}
+and~\ref{fig:currency-service-rr}), we observe that round-robin consumes about 16\% less
+CPU than least-request, while memory usage rises by about 4\%. This is plausible, since
+round-robin uses a simpler traffic distribution technique.
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/currency-service-lr.png}
+  \caption{Resource usage of \texttt{currencyservice} with least-request load balancing.}
+  \label{fig:currency-service-lr}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/currency-service-rr.png}
+  \caption{Resource usage of \texttt{currencyservice} with round-robin load balancing.}
+  \label{fig:currency-service-rr}
+\end{figure}
+ 
 \paragraph{Canary deployment (90/10, 50/50, 0/100).}
-\texttt{frontend} is labelled \texttt{version: v1}, and a copy \texttt{frontend-v2} runs
-\texttt{v0.10.2}. A \texttt{DestinationRule} defines subsets v1/v2. Two VirtualServices carry the
+\texttt{frontend} is labelled \texttt{version: v1}, and a copy, \texttt{frontend-v2}, runs
+\texttt{v0.10.2}. A \texttt{DestinationRule} defines the subsets v1 and v2. Two VirtualServices carry the
 split: \texttt{frontend-external} (gateway traffic) and \texttt{frontend-mesh} (in-mesh traffic from
 the load generator). Both are needed because a VirtualService bound to a gateway does not apply
-to sidecar-to-sidecar calls. Weights are shifted 90/10 $\rightarrow$ 50/50 $\rightarrow$ 0/100;
-rollback is a single JSON patch back to 100/0, with no redeploy.
-\pending{Kiali traffic-distribution screenshot at 90/10 and 50/50; Grafana v1 vs v2 request rate}
-
+to sidecar-to-sidecar calls. Weights are shifted 90/10 $\rightarrow$ 50/50 $\rightarrow$ 0/100
+(Figure~\ref{fig:canary}); rollback is a single JSON patch back to 100/0, with no redeploy.
+ 
+\begin{figure*}[t]
+  \centering
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/kiali-90-10.png}
+    \caption{Kiali, 90/10}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/kiali-50-50.png}
+    \caption{Kiali, 50/50}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/kiali-0-100.png}
+    \caption{Kiali, 0/100}
+  \end{subfigure}
+ 
+  \medskip
+ 
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/grafana-90-10.png}
+    \caption{Grafana, 90/10}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/grafana-50-50.png}
+    \caption{Grafana, 50/50}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \includegraphics[width=\linewidth]{screenshots/service-mesh/grafana-0-100.png}
+    \caption{Grafana, 0/100}
+  \end{subfigure}
+  \caption{Canary rollout: Kiali traffic distribution (top) and Grafana v1 vs.\ v2 request rate (bottom) at each weight.}
+  \label{fig:canary}
+\end{figure*}
+ 
 \paragraph{Circuit breaker.}
 \texttt{frontend-circuitbreaker.yaml} is deliberately aggressive for the demo: 1 connection,
-1 pending request, 1 request per connection, and outlier detection ejecting a host after 1
-consecutive 5xx or gateway error, for 180 s, up to 100\% of hosts. It is triggered by starving
-\texttt{frontend} (CPU 5m/10m, memory 20Mi/30Mi) under USERS=200. States: \emph{Closed} (normal)
-$\rightarrow$ \emph{Open} (host ejected, no traffic) $\rightarrow$ \emph{Half-open} (after
-\texttt{baseEjectionTime}, traffic is retried and the host is re-ejected if it fails again).
-Evidence to capture: \texttt{upstream\_rq\_pending\_overflow} (connection-pool trips),
-\texttt{outlier\_detection\_ejections\_active/enforced\_total}, and \texttt{health\_flags::/failed\_outlier\_check}
-in \texttt{/clusters}. \pending{stats output and Grafana PromQL panels}
-Minikube caveat: single node, very low latency and fast recovery make ejections short and rare.
-This does not mean the breaker is not working.
-
+1 pending request, 1 request per connection, and outlier detection that ejects a host after 1
+consecutive 5xx or gateway error, for 180 s, for up to 100\% of hosts. It is triggered by starving
+\texttt{frontend} (CPU 5m/10m, memory 20Mi/30Mi) under USERS=200. The states are \emph{Closed} (normal),
+\emph{Open} (host ejected, no traffic) and \emph{Half-open} (after
+\texttt{baseEjectionTime}, traffic is retried and the host is ejected again if it fails). The relevant
+Envoy indicators are \texttt{upstream\_rq\_pending\_overflow} (connection-pool trips),
+\texttt{outlier\_detection\_ejections\_active} and \texttt{outlier\_detection\_ejections\_enforced\_total},
+and the \texttt{health\_flags::/failed\_outlier\_check} flag in \texttt{/clusters}.
+ 
+We were not able to verify the circuit breaker because of environment limitations; the configuration
+was applied but its effect was not observed. Minikube is a single node with very low latency and fast
+recovery, which makes ejections short and rare and limits what can be observed here.
+ 
 % =================================================================
 \subsubsection{Security}
-
+ 
 \begin{itemize}[nosep]
-  \item \textbf{mTLS modes.} \emph{PERMISSIVE} (default when no \texttt{PeerAuthentication} exists)
+  \item \textbf{mTLS modes.} \emph{PERMISSIVE} (the default when no \texttt{PeerAuthentication} exists)
         accepts both mTLS and plaintext, which allows a gradual migration. \emph{STRICT}
         (\texttt{mtls-strict-policy.yaml}) rejects plaintext and is the production setting.
         \emph{Auto-mTLS} makes the client sidecar use mTLS automatically whenever the
         destination has a sidecar, so meshed traffic is encrypted even in PERMISSIVE mode.
-  \item \textbf{Verification.} Workload certificates are issued by istiod's CA
-        (\texttt{istioctl proxy-config secret deployment/frontend}). Under STRICT, the server
-        listener has \texttt{require\_client\_certificate: true}, and
-        \texttt{istio\_tcp\_connections\_opened\_total\{connection\_security\_policy="mutual\_tls"\}}
-        counts encrypted connections. Kiali shows a lock icon on each edge.
-        \pending{config\_dump grep, PromQL value, Kiali security screenshot}
-  \item \textbf{Authorization policy} (\texttt{productcatalog-authz.yaml}): \texttt{ALLOW} only the
-        principal \texttt{cluster.local/ns/default/sa/frontend} to call
+ 
+  \item \textbf{Authorization policy} (\texttt{productcatalog-authz.yaml}). Only the
+        principal \texttt{cluster.local/ns/default/sa/frontend} is allowed to call
         \texttt{productcatalogservice}. This works because mTLS gives each workload a verifiable
-        SPIFFE identity. Expected side effect: \texttt{recommendationservice} and
-        \texttt{checkoutservice} also call productcatalog, so they are denied (RBAC 403 in Kiali)
-        and recommendations and checkout break. This shows that an allow-list has to cover
-        every legitimate caller. \pending{test results}
-  \item \textbf{Default deny} (\texttt{default-deny-policy.yaml}, \texttt{spec: \{\}}): denies
-        everything in the namespace; the application breaks and Kiali shows red edges.
-        \pending{screenshot}
+        SPIFFE identity. As expected, \texttt{recommendationservice} and
+        \texttt{checkoutservice} also call \texttt{productcatalogservice}, so they are denied
+        (RBAC 403 in Kiali) and recommendations and checkout break. This shows that an allow-list
+        has to cover every legitimate caller (Figure~\ref{fig:authorization-policy}).
+ 
+  \item \textbf{Default deny} (\texttt{default-deny-policy.yaml}, \texttt{spec: \{\}}). All
+        traffic in the namespace is denied, the application breaks and Kiali shows red edges
+        (Figure~\ref{fig:default-deny}).
 \end{itemize}
-
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/kiali-denied-requests.png}
+  \caption{Kiali graph after applying \texttt{productcatalog-authz.yaml}.}
+  \label{fig:authorization-policy}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/kiali-deny-all-policy.png}
+  \caption{Kiali graph after applying the default-deny policy: all edges are red.}
+  \label{fig:default-deny}
+\end{figure}
+ 
 % =================================================================
 \subsubsection{Observability}
-
+ 
 \begin{itemize}[nosep]
-  \item \textbf{Jaeger:} a checkout trace spans frontend $\rightarrow$ checkout $\rightarrow$
-        cart/productcatalog/currency/shipping/payment/email, with one client and one server span
-        per hop from the sidecars. \pending{trace screenshot}
-  \item \textbf{Kiali:} service dependency graph generated from live traffic, matching the
-        architecture figure of the Kubernetes chapter. \pending{graph screenshot}
-  \item \textbf{Grafana:} Istio Service/Workload dashboards (request rate, success rate, latency
-        p50/p95/p99, CPU/memory per workload). \pending{dashboard screenshots}
-  \item \textbf{How they help debugging:} Kiali answers \emph{who talks to whom and is it
+  \item \textbf{Jaeger.} A checkout trace spans frontend $\rightarrow$ checkout $\rightarrow$
+        cart, productcatalog, currency, shipping, payment and email, with one client span and one server
+        span per hop from the sidecars (Figure~\ref{fig:jaeger-evidence}).
+ 
+  \item \textbf{Kiali.} The service dependency graph is generated from live traffic and matches the
+        architecture figure of the Kubernetes chapter (Figure~\ref{fig:kiali-evidence}).
+ 
+  \item \textbf{Grafana.} The Istio Service and Workload dashboards show request rate, success rate, latency
+        (p50/p95/p99) and CPU/memory per workload (Figure~\ref{fig:grafana-evidence}).
+ 
+  \item \textbf{Debugging.} Kiali answers \emph{who talks to whom and whether it is
         failing}; Grafana answers \emph{how much and how fast, over time}; Jaeger answers
         \emph{where the time of one slow request went}. None of this required changes to the
         application code, unlike the Kubernetes chapter, where we only had \texttt{kubectl top}
         and Locust's aggregate.
 \end{itemize}
-
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/jaeger-evidence.png}
+  \caption{Jaeger trace of a checkout request.}
+  \label{fig:jaeger-evidence}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/kiali-evidence.png}
+  \caption{Kiali service dependency graph.}
+  \label{fig:kiali-evidence}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/grafana-evidence.png}
+  \caption{Grafana Istio dashboard.}
+  \label{fig:grafana-evidence}
+\end{figure}
+ 
 % =================================================================
 \subsubsection{Fault injection}
-
+ 
 \begin{itemize}[nosep]
-  \item \textbf{Delay} (\texttt{currencyservice-delay.yaml}): 5 s fixed delay on 50\% of requests.
-        Expected: currencyservice p95/p99 $\approx$ 5000 ms in Grafana, and slow Jaeger traces whose
-        currency span lasts exactly 5 s. \pending{measured p95/p99, frontend log}
-  \item \textbf{Abort} (\texttt{frontend-abort.yaml}): HTTP 503 on 30\% of \emph{mesh-internal}
-        requests to \texttt{frontend}. Expected: about 30\% failures in the Locust output, while
-        browser traffic through the gateway is unaffected (the fault is on the \texttt{mesh}
-        gateway only). \pending{Locust failure \%}
-  \item \textbf{Cascading failure:} the delay on currencyservice propagates upward. Every page that
-        converts prices (\emph{all} of them) and checkout inherit the 5 s, so a fault in one leaf
+  \item \textbf{Delay} (\texttt{currencyservice-delay.yaml}). A fixed 5 s delay is applied to 50\% of requests.
+        This raises the \texttt{currencyservice} p95/p99 to about 5000 ms in Grafana and produces slow
+        Jaeger traces whose currency span lasts exactly 5 s (Figure~\ref{fig:jaeger-traces}).
+ 
+  \item \textbf{Abort} (\texttt{frontend-abort.yaml}). HTTP 503 is returned for 30\% of \emph{mesh-internal}
+        requests to \texttt{frontend}. This produces about 30\% failures in the Locust output, while
+        browser traffic through the gateway is unaffected (the fault applies to the \texttt{mesh}
+        gateway only; Figure~\ref{fig:frontend-abort-evidence}).
+ 
+  \item \textbf{Cascading failure.} The delay on \texttt{currencyservice} propagates upward. Every page that
+        converts prices, and checkout, inherits the 5 s on affected requests, so a fault in one leaf
         service degrades the whole storefront. This is the scenario that timeouts and circuit
-        breakers exist to contain. \pending{Kiali/Grafana evidence of callers' latency rising}
+        breakers exist to contain (Figures~\ref{fig:grafana-currency-evidence}
+        and~\ref{fig:kiali-currency-evidence}).
 \end{itemize}
-
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/jaeger-currency-delay.png}
+  \caption{Jaeger traces after applying the currency delay.}
+  \label{fig:jaeger-traces}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/frontend-abort-injection.png}
+  \caption{Frontend abort injection: HTTP 503 on mesh-internal requests.}
+  \label{fig:frontend-abort-evidence}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/kiali-currency-delay.png}
+  \caption{Kiali graph after applying the currency delay.}
+  \label{fig:kiali-currency-evidence}
+\end{figure}
+ 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{screenshots/service-mesh/grafana-currency-delay.png}
+  \caption{Grafana dashboard after applying the currency delay.}
+  \label{fig:grafana-currency-evidence}
+\end{figure}
+ 
 % =================================================================
 \subsubsection{Performance impact}
-
-\begin{table}[H]
+ 
+\begin{table}[t]
 \centering
 \begin{tabular}{lrrrrr}
 \toprule
-Configuration & P50 (ms) & P95 (ms) & P99 (ms) & Req/s & Overhead vs baseline \\
+Configuration & P50 (ms) & P95 (ms) & P99 (ms) & Req/s & P50 overhead \\
 \midrule
-Baseline (no rules)     & \pending{} & \pending{} & \pending{} & \pending{} & 0\% \\
-Simple routing          & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-Traffic splitting       & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-With circuit breaker    & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-Round-robin LB          & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-Least-request LB        & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-Random LB               & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+Baseline (no rules)     & 50   & 98.4 & 154 & 8.73 & 0\%   \\
+Simple routing          & 53.4 & 99.3 & 215 & 8.24 & 6.8\% \\
+Traffic splitting       & 53.9 & 175  & 247 & 7.96 & 7.8\% \\
+Circuit breaker         & 54.2 & 99.6 & 217 & 8.00 & 8.4\% \\
+Round-robin LB          & 55.4 & 141  & 240 & 8.22 & 10.8\% \\
+Least-request LB        & 52.9 & 132  & 226 & 8.58 & 5.8\% \\
+Random LB               & 53.5 & 99.1 & 214 & 8.02 & 7.0\% \\
 \bottomrule
 \end{tabular}
-\caption{Traffic-management overhead on \texttt{frontend.default.svc.cluster.local} (Prometheus).}
+\caption{Traffic-management overhead on \texttt{frontend.default.svc.cluster.local} (Prometheus).
+Overhead is the P50 increase relative to the baseline.}
+\label{tab:traffic-overhead}
 \end{table}
-
-\begin{table}[H]
+ 
+\begin{table}[t]
 \centering
-\begin{tabular}{lrrrrr}
+\begin{tabular}{lrrrr}
 \toprule
-mTLS mode & P50 & P95 & CPU & Memory & Overhead \\
+Configuration & P50 (ms) & P95 (ms) & CPU (m) & Memory (Mi) \\
 \midrule
-PERMISSIVE & \pending{} & \pending{} & \pending{} & \pending{} & 0\% \\
-STRICT     & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+PERMISSIVE   & 50   & 98.4 & 461   & 1293  \\
+STRICT       & 53.9 & 109  & 505   & 1253  \\
+Overhead (\%) & 7.8\% & 10.8\% & 9.5\% & $-3.1$\% \\
 \bottomrule
 \end{tabular}
-\caption{mTLS overhead (the brief expects P50 +1--3 ms, P95 +3--5 ms, CPU +5--10\%).}
+\caption{Overhead of STRICT relative to PERMISSIVE mTLS. Because auto-mTLS already encrypts meshed
+traffic in PERMISSIVE mode, this isolates the cost of enforcement rather than plaintext vs.\ mTLS.}
+\label{tab:mtls-overhead}
 \end{table}
-
-\begin{itemize}[nosep]
-  \item \textbf{Sidecar overhead:} \texttt{kubectl top pods --containers}, \texttt{server} vs
-        \texttt{istio-proxy}. For light services such as currencyservice (12m / 70Mi at baseline
-        without Istio, Kubernetes chapter) the proxy may be as large as the application.
-        \pending{per-container table}
-  \item \textbf{Control plane:} \texttt{kubectl top pods -n istio-system} (istiod, gateways, add-ons).
-        \pending{}
-  \item \textbf{Tracing latency breakdown:} in a checkout trace, the gap between a client span and
-        the matching server span is the time spent in the two Envoys and the network.
-        \pending{measured per-hop overhead}
-  \item \textbf{Total Istio overhead:} (sum of \texttt{istio-proxy} CPU/memory) + control plane,
-        compared with the Kubernetes-chapter baseline of 520m CPU / 2122Mi on the node.
-        \pending{calculation}
-\end{itemize}
+ 
+The expected mTLS overhead is +1--3 ms for P50, +3--5 ms for P95 and +5--10\% for CPU. Our P50
+(+3.9 ms) and CPU (+9.5\%) are close to or slightly above this range, while P95 (+10.6 ms) is
+well above it. Given the noise in the P95 values across configurations (for example,
+round-robin 141 ms vs.\ random 99.1 ms), which is plausibly caused by the shared lab VM, the P95 result
+should be interpreted with caution.
 
 % =================================================================
 \subsubsection{Critical analysis}
-
+ 
 \begin{itemize}[nosep]
-  \item \textbf{When is a mesh justified?} When many services need mTLS, per-request L7 routing
+  \item \textbf{When is a mesh justified?} A mesh is justified when many services need mTLS, per-request L7 routing
         (canary, header matching), uniform retries, timeouts and circuit breaking, and tracing,
-        and building these into every service in 5 languages is not realistic. Online Boutique
-        (11 services, 5 languages, gRPC) is a reasonable fit; our Kubernetes run already found a
+        and building these into every service in five languages is not realistic. Online Boutique
+        (11 services, five languages, gRPC) is a reasonable fit; our Kubernetes run already found a
         real problem (gRPC connections pinned to one replica) that a mesh fixes. For a handful of
-        services or a single WordPress site it is overkill.
-  \item \textbf{Complexity vs benefit:} the cost is one extra proxy per pod (CPU, memory, latency
-        per hop), a control plane, and many new CRDs (Gateway, VirtualService, DestinationRule,
-        PeerAuthentication, AuthorizationPolicy, Telemetry), each of which can break traffic when
-        misconfigured. The authorization-policy experiment is an example.
-  \item \textbf{Minikube vs production:} one node means no cross-node traffic (so mTLS and network
+        services or a single WordPress site, a mesh is overkill.
+ 
+  \item \textbf{Complexity vs.\ benefit.} The cost is one extra proxy per pod (CPU, memory and latency
+        per hop), a control plane, and many new CRDs (\texttt{Gateway}, \texttt{VirtualService},
+        \texttt{DestinationRule}, \texttt{PeerAuthentication}, \texttt{AuthorizationPolicy},
+        \texttt{Telemetry}), each of which can break traffic when misconfigured. The
+        authorization-policy experiment is an example.
+ 
+  \item \textbf{Minikube vs.\ production.} One node means no cross-node traffic (so mTLS and network
         costs are understated), there is no real LoadBalancer, the shared lab VM adds measurement
         noise, and the demo profile with 100\% tracing is heavier than production settings.
-  \item \textbf{Learning curve:} the team must understand Envoy concepts (listeners, clusters,
+ 
+  \item \textbf{Learning curve.} The team must understand Envoy concepts (listeners, clusters,
         outlier detection) and \texttt{istioctl} debugging before going live. Adopting the mesh
         gradually (PERMISSIVE first, then STRICT per namespace) reduces risk.
 \end{itemize}
+ 
