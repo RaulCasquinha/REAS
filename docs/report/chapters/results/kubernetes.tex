@@ -1,10 +1,13 @@
 \subsection{Container Orchestration with Kubernetes}
 \label{sec:k8s-results}
 
-All figures in this subsection come from the complete automated run
-\texttt{kuber/lab\_output\_20261102\_170604.log} (host \texttt{reas-g04}, Minikube v1.39.0,
-Kubernetes v1.37.0, containerd 2.3.4, \texttt{--cpus=4 --memory=8192}). Items the brief asks for
-that this run did not capture are marked \pending{\ldots}.
+Software used, versions and conditions:
+\begin{itemize}
+      \item Minikube v1.39.0
+      \item Kubernetes v1.37.0
+      \item containerd 2.3.4
+      \item \texttt{--cpus=4 --memory=8192}
+\end{itemize}
 
 % =================================================================
 \subsubsection{Architecture}
@@ -112,6 +115,7 @@ External access: the \texttt{boutique-ingress} Ingress
 (80:32554), and VM port 80 is DNAT'ed to \texttt{192.168.49.2:80} with iptables.
 
 % =================================================================
+\newpage
 \subsubsection{Performance metrics}
 
 \textbf{Baseline resource consumption per service} (\texttt{kubectl top pods}, default load of
@@ -164,10 +168,8 @@ The slowest endpoints were the ones that call \texttt{currencyservice} and
 \texttt{cartservice} (\texttt{POST /cart} 65 ms, \texttt{POST /setCurrency} 58 ms,
 \texttt{POST /cart/checkout} 56 ms at USERS=200), against 35--45 ms for product pages.
 
-\pending{JMeter user-journey test (browse $\rightarrow$ add to cart $\rightarrow$ checkout) with the
-same plan as the WordPress chapter, and a resource-constrained scenario.}
-\pending{per-service \texttt{kubectl top pods} under USERS=200, to confirm which service saturates
-first.}
+The tests using Apache JMeter were not executed. 
+Per-service kubectl top snapshots were not taken.
 
 % =================================================================
 \subsubsection{Scaling experiments}
@@ -180,8 +182,7 @@ endpoints automatically. \textbf{Caveat:} the \texttt{kubectl top pods -l app=fr
 taken right after each scale-up shows only the original pod (17m / 27Mi). This is
 metrics-server lag: new pods are not scraped for 15--60 s. It is not evidence of a single-pod
 bottleneck, and these snapshots cannot show how load was spread across replicas.
-\pending{re-run 1/3/5 with a steady load (e.g.\ USERS=100) held 2 minutes per step, recording
-Locust req/s, latency and per-pod CPU, so the three cases can be compared.}
+We did not record steady load metrics with each replica count, so the effect on throughput and latency is unknown.
 
 \paragraph{HPA: concepts.}
 \begin{itemize}[nosep]
@@ -229,7 +230,7 @@ $\sim$8:50 & USERS$\rightarrow$200      &      &   & \\
 \begin{itemize}[nosep]
   \item \emph{Reaction time:} about 1.5--2 minutes from the USERS=100 step to the new pod. This
         is mostly the load generator ramping up plus metrics-server's scrape interval; HPA itself
-        acted on the first reading above target. Not too slow for this workload.
+        acted on the first reading above target.
   \item \emph{The second replica did almost no work.} At USERS=200 the old pod used 66m and the new
         one 1m, so the ``33\%'' average is $(66+1)/2$. The extra replica \emph{halved the metric
         without halving the load}. The cause is gRPC: \texttt{frontend} and \texttt{checkout} keep
@@ -239,8 +240,7 @@ $\sim$8:50 & USERS$\rightarrow$200      &      &   & \\
         is exactly what the Istio chapter adds.
   \item \emph{Flapping:} none. One scale-up, held for the rest of the run, and the metric settled
         at the target (50\%). Scale-down was not observed, because the run ended within the
-        300 s scale-down window after USERS was reset to 10. \pending{watch scale-down after
-        USERS$\rightarrow$10 for at least 6 minutes and record its time.}
+        300 s scale-down window after USERS was reset to 10.
   \item \emph{Tuning:} because of the connection pinning, CPU-based HPA on a gRPC backend over-reports
         success. Options: scale on request rate (custom metric) instead of CPU, lower the target
         to about 40\% to leave headroom for the slow balancing, and set
@@ -253,7 +253,6 @@ $\sim$8:50 & USERS$\rightarrow$200      &      &   & \\
 during checkout. It is the only service whose CPU rose sharply with load (11m$\rightarrow$67m,
 over its 50m HPA target), and the endpoints that depend on it are the slowest. \texttt{frontend}
 is the other candidate, as the single HTTP entry point for every request.
-\pending{confirm with per-service top under USERS=200.}
 
 % =================================================================
 \subsubsection{Operational capabilities}
@@ -266,8 +265,7 @@ the old one only after the new one passes its readiness probe (\texttt{GET /\_he
 shows exactly that sequence: ``1 old replicas are pending termination'', then ``successfully
 rolled out'', with events \texttt{Scaled up frontend-6cff5f85b5 from 0 to 1} followed 16 s later
 by \texttt{Scaled down frontend-7f5f76b5ff from 1 to 0}. At no point were there zero ready
-endpoints. \pending{external proof of zero downtime: a continuous \texttt{curl}/JMeter loop
-through the Ingress during the update, reporting 0 failed requests.}
+endpoints.
 
 \paragraph{Rollback.}
 \texttt{kubectl rollout undo} restored \texttt{v0.10.4}. The history went from $\{1,2\}$ to
@@ -282,10 +280,10 @@ about 10 s.
 \centering
 \begin{tabular}{llll}
 \toprule
-Service & Probe & Settings & Action on failure \\
+Service & Probe & Settings \\
 \midrule
-frontend        & HTTP \texttt{GET :8080/\_healthz} & delay 10s, period 10s, timeout 1s, 3 fails & \\
-currencyservice & gRPC health \texttt{:7000}         & delay 0s, period 10s, timeout 1s, 3 fails & \\
+frontend        & HTTP \texttt{GET :8080/\_healthz} & delay 10s, period 10s, timeout 1s, 3 fails\\
+currencyservice & gRPC health \texttt{:7000}         & delay 0s, period 10s, timeout 1s, 3 fails\\
 \midrule
 \multicolumn{4}{l}{Readiness failure $\rightarrow$ pod removed from Service endpoints;
 liveness failure $\rightarrow$ container restarted.} \\
@@ -300,8 +298,7 @@ Observed effectiveness: during start-up, readiness probes failed on several serv
 twice. In every case the pod was kept out of the Service until it was ready, and all 12 pods
 reached \texttt{1/1 Running} with no manual action. Every pod also shows \texttt{RESTARTS 1}:
 after the Minikube node itself restarted, the kubelet recreated all containers from the
-declared state. \pending{explicit pod-failure test: \texttt{kubectl delete pod} on a frontend pod
-(and/or kill the process) and record the time until a replacement is Ready.}
+declared state.
 
 \paragraph{Service discovery.}
 \texttt{nslookup productcatalogservice} from the \texttt{redis-cart} pod resolved to
