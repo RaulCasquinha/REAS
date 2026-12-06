@@ -13,6 +13,7 @@
 \usepackage{longtable}
 \usepackage{float}
 \usepackage[export]{adjustbox}
+\usepackage{placeins}
 \usepackage{seqsplit}
 \usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
 %\addbibresource{bib/references.bib}
@@ -113,21 +114,15 @@
 \pagenumbering{arabic}
 
 % ----------------- Relatorio --------------
-\input{chapters/01-abstract}
-
 \tableofcontents
 
-\input{chapters/02-introduction}
+\input{chapters/introduction}
 
-\input{chapters/03-state-of-the-art}
+\newpage
+\input{chapters/results}
 
-\input{chapters/04-methodology}
-
-\input{chapters/05-results}
-
-\input{chapters/06-discussion}
-
-\input{chapters/07-conclusion}
+\newpage
+\input{chapters/conclusion}
 %\printbibliography[title={Referências}]
 
 
