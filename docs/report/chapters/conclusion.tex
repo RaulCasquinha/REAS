@@ -9,10 +9,25 @@ self-healing at start-up, and DNS service discovery all worked as declared, with
 10 to 200 simulated users. The most useful finding was a limitation: the new
 \texttt{currencyservice} replica received almost no traffic because kube-proxy balances gRPC per
 connection, so HPA's average CPU fell without the load actually being shared. Remaining items
-(explicit pod-kill test, scale-down timing, JMeter journeys, 1/3/5-replica throughput) are
-marked in Section~\ref{sec:k8s-results}.
+(explicit pod-kill test, scale-down timing, JMeter user-journey tests, the resource-constraints
+scenario from the brief, and 1/3/5-replica steady-state throughput) are marked in
+Section~\ref{sec:k8s-results}.
 
-\textbf{Service Mesh}: configurations and automation are
-in place (\texttt{servicemesh/}), and every result the brief requires has a
-reserved, clearly marked place in Section~\ref{sec:mesh-results}.
-Running the benchmarks will fill them. The main open question is the one the brief poses: for an application of Online Boutique's size, is the service mesh's added complexity justified by its traffic-management and security gains over plain Kubernetes Services? The gRPC imbalance we measured suggests that, for this application at least, part of the answer is yes.
+\textbf{Service Mesh}: Istio was installed and exercised end to end against the Online Boutique
+deployment (Section~\ref{sec:mesh-results}). Load-balancing comparison showed round-robin using
+about 16\% less \texttt{currencyservice} CPU than least-request, at the cost of the uneven
+per-request distribution the Kubernetes chapter had flagged. A canary rollout of \texttt{frontend}
+was swept through 90/10, 50/50 and 0/100 traffic splits with Kiali and Grafana confirming the
+weights at each step, and rolled back with a single JSON patch. Switching \texttt{PeerAuthentication}
+from PERMISSIVE to STRICT mTLS added roughly +8\% P50 latency and +9--10\% CPU, in the expected
+range for TLS enforcement overhead. An authorization policy restricting
+\texttt{productcatalogservice} to calls from \texttt{frontend} correctly denied
+\texttt{recommendationservice} and \texttt{checkoutservice}, breaking those flows as expected, and
+a default-deny policy broke the whole mesh, both confirmed in Kiali. The one feature we were not
+able to demonstrate is the circuit breaker: the configuration was applied, but Minikube's
+single-node, low-latency environment ejected and recovered hosts too quickly for the effect to be
+observed, as disclosed in Section~\ref{sec:mesh-results}. The main open question is the one the
+brief poses: for an application of Online Boutique's size, is the service mesh's added complexity
+justified by its traffic-management and security gains over plain Kubernetes Services? The gRPC
+imbalance we measured in the Kubernetes chapter, which Istio's per-request load balancing
+directly addresses, suggests that for this application at least, part of the answer is yes.
