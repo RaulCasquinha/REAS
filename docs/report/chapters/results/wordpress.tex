@@ -99,7 +99,7 @@ server {
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cache_check.PNG}
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/nginx-cache-status-curl.png}
   \caption{curl showing X-Cache-Status: MISS on the first request and HIT on the next one}
   \label{fig:cache_check}
 \end{figure}
@@ -213,21 +213,21 @@ requests are served by Nginx.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/single_service.PNG}
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cpu-mem-single-service.png}
   \caption{CPU and memory usage in a single service system}
   \label{fig:CPU_single_service}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/load_balancing.PNG}
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cpu-mem-load-balancing.png}
   \caption{CPU and memory usage with Nginx load balancer}
   \label{fig:CPU_load_balancing}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cluster.PNG}
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cpu-mem-galera-cluster.png}
   \caption{CPU and memory usage with Nginx load balancer, caching enabled and a Galera cluster}
   \label{fig:CPU_cluster}
 \end{figure}
