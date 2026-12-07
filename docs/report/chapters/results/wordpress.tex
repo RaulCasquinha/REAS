@@ -1,11 +1,7 @@
 \subsection{Load Balancing and Web Caching (WordPress)}
 \label{sec:wp-results}
 
-\textbf{Status: configurations written, not yet benchmarked.} The three Docker Compose stacks
-(\texttt{wordpress/01-single-service}, \texttt{02-load-balancing}, \texttt{03-backend-bottleneck})
-and the switcher script \texttt{wordpress/apply-config.sh} exist, but no JMeter run has been
-recorded against any of them. Every measured value below is therefore marked
-\pending{\ldots}; nothing in this subsection is estimated or invented.
+This section evaluates the performance of a WordPress web application in different configurations (single container, load balancing, Nginx caching and a Galera database cluster), using Apache JMeter.
 
 % -----------------------------------------------------------------
 \subsubsection{Topology}
@@ -30,26 +26,30 @@ recorded against any of them. Every measured value below is therefore marked
     \node[draw,dashed,fit=(g1)(g3),inner sep=6pt,label=below:{\scriptsize Galera \texttt{wp\_cluster}}] {};
   \end{scope}
 \end{tikzpicture}
-\caption{Final stage (\texttt{03-backend-bottleneck}). Stage 01 is a single \texttt{wordpress}
-container on :80 with one MariaDB; stage 02 adds Nginx and three WordPress replicas sharing one
-MariaDB and one \texttt{wp\_data} volume.}
+\caption{Final topology. Nginx sits on the \texttt{frontend} network only, the WordPress
+replicas on both networks, and the Galera nodes on the \texttt{backend} network only. Stage~1 is
+a single \texttt{wordpress} container on port 80 with one MariaDB; stage~2 adds Nginx and three
+WordPress replicas sharing one MariaDB and one \texttt{wp\_data} volume, and Nginx caching is
+enabled on top of it; stage~3 replaces the single MariaDB by the Galera cluster to remove the
+database bottleneck.}
 \end{figure}
 
 % -----------------------------------------------------------------
 \subsubsection{Configuration}
 
-\textbf{Nginx load balancer} (\texttt{wordpress/02-load-balancing/nginx.conf}, round-robin by
-default; the upstream is named after the lab host as the brief requires):
+\textbf{Nginx load balancer} was configured to manage the three WordPress replicas, acting as a reverse proxy.
 
 \begin{verbatim}
-upstream reas-g04.dyn.users.fil.isel.pt {
-  # least_conn;   # or ip_hash;  -- toggled per experiment
-  server wordpress1;  server wordpress2;  server wordpress3;
+upstream reas-g04.dyn.fil.isel.pt {
+  # least_conn;  or # ip_hash;  -- toggled per experiment, round-robin is the default
+  server wordpress1;  
+  server wordpress2;  
+  server wordpress3;
 }
 server {
   listen 80;
   location / {
-    proxy_pass http://reas-g04.dyn.users.fil.isel.pt;
+    proxy_pass http://reas-g04.dyn.fil.isel.pt;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -57,75 +57,196 @@ server {
 }
 \end{verbatim}
 
-\textbf{WordPress replicas} share the \texttt{wp\_data} volume, so uploads, plugins and the
-session files WordPress keeps on disk are the same whichever replica serves a request. This is
-what makes round-robin safe without sticky sessions.
+\textbf{WordPress replicas} share the \texttt{wp\_data} volume, so uploads, plugins, themes and
+\texttt{wp-config.php} are identical whichever replica serves a request. The last point matters
+most: the official image generates random authentication keys and salts into
+\texttt{wp-config.php} at first start, so replicas with separate volumes sign login cookies with
+different keys and a user is logged out whenever the balancer switches replica. Login session
+tokens themselves are stored in the database, which all replicas share. This is what makes
+round-robin safe without sticky sessions. The replicas are started with \texttt{wordpress1}
+first, to avoid a race while the image populates the shared volume.
 
-\textbf{Galera cluster} (\texttt{03-backend-bottleneck/docker-compose.yml}): three
-\texttt{mariadb:11} nodes with \texttt{--wsrep-on=ON}, row-based binlog,
+\textbf{Nginx cache} is enabled, with \texttt{least\_conn} as the
+balancing algorithm. Successful responses (200, 301, 302) are kept for 5 minutes in a 100~MB
+disk cache (10~MB key zone). \texttt{proxy\_cache\_use\_stale} lets Nginx keep serving expired
+entries while it refreshes them or when a backend fails, and the \texttt{X-Cache-Status} header
+exposes whether each response was a \texttt{HIT} or a \texttt{MISS}.
+
+\begin{verbatim}
+proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=wpcache:10m
+                 max_size=100m inactive=10m;
+
+upstream reas-g04.dyn.fil.isel.pt {
+  least_conn; 
+  server wordpress1;  
+  server wordpress2;  
+  server wordpress3;
+}
+server {
+  listen 80;
+  location / {
+    proxy_pass http://reas-g04.dyn.fil.isel.pt; 
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    
+    proxy_cache wpcache;
+    proxy_cache_valid 200 301 302 5m;
+    proxy_cache_use_stale error timeout updating;
+    add_header X-Cache-Status $upstream_cache_status;
+  }
+}
+\end{verbatim}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cache_check.PNG}
+  \caption{curl showing X-Cache-Status: MISS on the first request and HIT on the next one}
+  \label{fig:cache_check}
+\end{figure}
+
+
+This configuration has no explicit bypass for authenticated users. It is safe in this test because
+Nginx does not store responses that carry \texttt{Set-Cookie} or \texttt{Cache-Control:
+no-cache}/\texttt{private}, and WordPress sends no-cache headers to logged-in users and on the
+login page; only anonymous pages are cached. A production setup should still bypass the cache
+explicitly for the login cookies and for \texttt{wp-admin}, and add \texttt{proxy\_cache\_lock} to
+avoid several simultaneous misses reaching the backends.
+
+\textbf{Galera cluster}: three \texttt{mariadb:11} nodes with \texttt{--wsrep-on=ON}, row-based binlog,
 \texttt{innodb-autoinc-lock-mode=2} and \texttt{mariabackup} SST. \texttt{db} bootstraps the
 cluster with \texttt{--wsrep-new-cluster}; \texttt{db2}/\texttt{db3} join through
-\texttt{gcomm://db,db2,db3} and only start once \texttt{db} is healthy. The flag must be removed
-before restarting \texttt{db} while the other nodes run, or it forks a new cluster UUID.
-Cluster health check: \texttt{SHOW GLOBAL STATUS LIKE 'wsrep\_\%'}
-(\texttt{wsrep\_cluster\_size}~=~3) \pending{capture output}.
+\texttt{gcomm://db,db2,db3} and only start once \texttt{db} is healthy. The cluster is
+multi-master and replicates synchronously: every node holds the full dataset and every write is
+certified by all nodes before it is committed, adding availability and spreading
+connections.
 
-\textbf{Known gaps against the brief:}
-\begin{itemize}[nosep]
-  \item All three WordPress replicas still point at \texttt{WORDPRESS\_DB\_HOST=db}, so the
-        other two Galera nodes only replicate and never serve queries. The brief asks to connect
-        WordPress to each DB node (e.g.\ \texttt{wordpress1}$\rightarrow$\texttt{db},
-        \texttt{wordpress2}$\rightarrow$\texttt{db2}, \texttt{wordpress3}$\rightarrow$\texttt{db3}).
-        \pending{fix compose file}
-  \item No frontend/backend network split yet: Nginx can currently reach the database
-        containers. \pending{add \texttt{frontend}/\texttt{backend} networks}
-  \item No Nginx caching configuration exists yet. \pending{add \texttt{proxy\_cache} stage}
-\end{itemize}
+\begin{verbatim}
+nginx:      networks: [frontend]
+wordpress1: WORDPRESS_DB_HOST: db    networks: [frontend, backend]
+wordpress2: WORDPRESS_DB_HOST: db2   networks: [frontend, backend]
+wordpress3: WORDPRESS_DB_HOST: db3   networks: [frontend, backend]
+db, db2, db3:                        networks: [backend]
+\end{verbatim}
+
+The mapping is static: if \texttt{db} fails, \texttt{wordpress1} loses its database even though
+the cluster is still healthy. Production would put a database proxy (HAProxy or MaxScale) in
+front of the cluster, which also enables read/write splitting.
+
+
+
+
 
 % -----------------------------------------------------------------
-\subsubsection{JMeter test plan}
+\subsubsection{JMeter test plan and measurement protocol}
 
-The same plan must be reused for every scenario so results are comparable. It was first
-validated against a public server and an internal ISEL server, as the brief recommends.
+The same plan is reused for every scenario so results are comparable. It was first validated
+against a public server and the recorded journey was then pointed at the VM.\\
+The test plan consists of two Thread Groups, an admin group that performs a login and a user group that requests the home page and the hello-world page. The following parameters apply:
 
 \begin{table}[H]
 \centering
-\begin{tabular}{ll}
+\begin{tabular}{lrr}
 \toprule
-Parameter & Value \\
+Parameter & Admin group & User group \\
 \midrule
-Threads (users) & \pending{} \\
-Ramp-up period & \pending{} \\
-Loop count / duration & \pending{} \\
-Sampled requests (recorded journey) & \pending{} \\
-Client machine / network path & \pending{} \\
+Threads (users) & 30 & 100 \\
+Ramp-up period & 30~s & 30~s \\
+Loop count & Infinite & Infinite \\
 \bottomrule
 \end{tabular}
-\caption{JMeter test-plan parameters (identical across all WordPress scenarios).}
+\caption{JMeter test-plan parameters.}
+\label{tab:wp-plan}
 \end{table}
+
+\textbf{Protocol.} For each scenario the stack is recreated from scratch, one warm-up run is
+discarded, and one measured run is kept, all in non-GUI mode
+(\texttt{jmeter -n -t testplan.jmx -l file -e -o report/}); 
+Throughput, average response time, 90th and 95th percentiles and error rate are taken from the JMeter HTML
+dashboard. CPU and memory were sampled on the VM with \texttt{docker stats} during the run. JMeter runs on a separate host so the load generator does not compete with the services for CPU.
+
 
 % -----------------------------------------------------------------
 \subsubsection{Performance metrics per scenario}
 
 \begin{table}[H]
 \centering
+\small
 \begin{tabular}{lrrrrr}
 \toprule
-Scenario & Req/s & Avg resp. (ms) & Errors (\%) & CPU (\%) & Memory \\
+Scenario & Req/s & Avg (ms) & p95 (ms) & p90 (ms) & Errors (\%) \\
 \midrule
-1 WordPress container        & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-3 WordPress + Nginx (RR)     & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-3 WordPress + least\_conn    & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-3 WordPress + ip\_hash       & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-3 WordPress + Galera cluster & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
-+ Nginx caching              & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+1 WordPress container        & 31.46 & 3610.40 & 5143.00 & 4944.00 & 0  \\
+3 WordPress + Nginx (RR)     & 30.20 & 3752.75 & 8044.50 & 7400.50 & 0  \\
+3 WordPress + ip\_hash       & 31.05 & 3658.24 & 5278.20 & 5010.00 & 0   \\
+3 WordPress + least\_conn    & 29.97 & 3872.73 & 5238.00 & 5074.00 & 0   \\
+3 WordPress + least\_conn + Nginx caching         & 462.06 & 251.00 & 1051.00 & 427.90 & 0 \\
+3 WordPress + Galera cluster + Nginx caching     & 456.95 & 251.48 & 1094.80 & 233.00 & 0 \\
+
 \bottomrule
 \end{tabular}
-\caption{JMeter results. CPU/memory from \texttt{docker stats} during each run.}
+\caption{JMeter results (130 virtual users, continuous load).}
+\label{tab:wp-results}
 \end{table}
 
-For the caching scenario, also record the cache status header (e.g.\
-\texttt{X-Cache-Status: HIT/MISS}) and the hit ratio. \pending{caching evidence}
+Without caching, the four configurations are practically indistinguishable: throughput stays
+between 30.0 and 31.5~req/s, the average response time between 3.6 and 3.9~s, and no errors
+occur. Three replicas behind Nginx did not increase throughput (30.20~req/s for round-robin,
+$-4.0\%$ against the single container; 29.97 for \texttt{least\_conn}, $-4.7\%$; 31.05 for
+\texttt{ip\_hash}, $-1.3\%$), and none of the balanced setups beats the single container in
+average response time either. Nginx caching gives by far the largest gain. Relative to the same
+setup without cache (\texttt{least\_conn}), throughput rises from 29.97 to 462.06~req/s (15.4
+times), the average response time falls by 94\% (3872.73 to 251.00~ms), the p90 by 92\%
+(5074.00 to 427.90~ms) and the p95 by 80\% (5238.00 to 1051.00~ms). Adding the Galera cluster to
+the cached setup has no measurable effect on throughput ($-1.1\%$) or on the average response
+time (251.48 against 251.00~ms); the tail metrics move in opposite directions (p95 $+4.2\%$, p90
+$-45\%$), which a single run cannot resolve. No errors appeared in any scenario, so under this
+load the system degrades through queueing delay (seconds of latency) rather than through failed
+requests.
+
+Round-robin has the worst tail: its p95 is 8044.50~ms against 5143.00 to 5278.20~ms for the other
+three setups ($+56\%$ against the single container), although its average is only 3.9\% higher.
+A plausible cause is that round-robin ignores request cost, so the expensive admin logins can
+queue on the same replica, while \texttt{least\_conn} sends each request to the least loaded one.
+In the cached scenarios the p95 (about 1.05~s) is four times the average, and a likely cause is
+the login requests, which are never cached and still reach PHP and the database while all other
+requests are served by Nginx.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/single_service.PNG}
+  \caption{CPU and memory usage in a single service system}
+  \label{fig:CPU_single_service}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/load_balancing.PNG}
+  \caption{CPU and memory usage with Nginx load balancer}
+  \label{fig:CPU_load_balancing}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/wordpress/cluster.PNG}
+  \caption{CPU and memory usage with Nginx load balancer, caching enabled and a Galera cluster}
+  \label{fig:CPU_cluster}
+\end{figure}
+
+The resource snapshots confirm that the uncached setups are CPU-bound (Figures~\ref{fig:CPU_single_service}
+and~\ref{fig:CPU_load_balancing}). With a single service, the WordPress container alone uses
+363.67\% (3.6 cores) and MariaDB 31.72\%, so one container can already use all the CPUs of the VM,
+because Apache runs many PHP processes in parallel. With three replicas behind Nginx, the load is
+spread evenly (110.39\%, 128.87\% and 128.15\%, 367.41\% in total), Nginx uses only 1.15\% and
+MariaDB 24.30\%. The total CPU consumed by the stack is practically the same in both cases (392.86\%
+against 395.39\%, close to 4 cores;), which explains why replicas bring no
+gain: they only divide the same CPU time. In the cached run
+(Figure~\ref{fig:CPU_cluster}) the WordPress containers still use 327.76\% in total although the
+request rate is 15 times higher, while Nginx uses 12.68\%. The cache therefore absorbs the page
+requests, but the CPU remains saturated (383.80\% in total) by the requests that reach PHP, which
+are mainly the logins of the admin group. The memory per replica fell from about 540~MiB to about
+120~MiB, consistent with far fewer PHP processes running concurrently (about 30 concurrent logins
+instead of 130 requests). This also means the limit of the cached stack was not measured: it
+depends on the share of uncached requests in the workload.
 
 % -----------------------------------------------------------------
 \subsubsection{Load-balancing algorithm evaluation}
@@ -141,21 +262,62 @@ For the caching scenario, also record the cache status header (e.g.\
         the same client IP, so all load lands on one replica and the result looks like the
         single-container baseline.
 \end{itemize}
-\pending{compare measured results against these expectations}
+The differences between the algorithms are small in throughput and average response time:
+throughput is 30.20 (round-robin), 29.97 (\texttt{least\_conn}) and 31.05~req/s
+(\texttt{ip\_hash}), a spread of 3.6\%, and the averages are within 6\% (3658.24 to
+3872.73~ms). Only the tail separates them: round-robin has a p95 and p90 of 8 and
+7.4~s, against about 5.2 and 5.0~s for the other two. \texttt{least\_conn} thus avoids the
+worst tail without a measurable cost in throughput ($-0.8\%$ against round-robin), which supports
+its use as the default and as the algorithm of the caching stages. The \texttt{ip\_hash} result
+matches the single container in every metric (31.05 against 31.46~req/s; p95 5278.20 against
+5143.00~ms), consistent with the expectation above that all load, coming from a single client IP,
+is served by one replica. 
 
 % -----------------------------------------------------------------
 \subsubsection{Benefits of horizontal scaling and load balancing}
 
-\pending{quantify the throughput and latency gain from 1 to 3 replicas.} Scaling the web tier only
-helps until the shared MariaDB instance saturates. The Galera stage isolates that effect: if
-throughput rises from stage 02 to stage 03, the database was the bottleneck; if it does not, the
-limit is the PHP workers or the host CPU.
+\textbf{Replicas and load balancing.} The gain from one to three replicas was negligible in this
+setup (Table~\ref{tab:wp-results}): all uncached configurations saturate at about 30~req/s,
+because the replicas share the VM's CPU and a single MariaDB. Horizontal scaling only adds
+capacity when the new instances bring resources of their own: more vCPUs on the same host, or
+additional hosts. On a single VM its benefits are availability, since Nginx skips a failing
+replica, and the possibility of updating replicas one at a time.
+
+\textbf{Cache.} The cache removes the CPU-bound work from anonymous requests: pages are served by
+Nginx without running PHP or querying the database. This is why throughput reached high values while
+three extra replicas changed nothing. The gain depends on the share of anonymous, cacheable
+traffic and on the hit ratio, and it comes at the price of serving content up to 5 minutes old.
+Authenticated and write requests, such as the login in the admin group, are never served from the
+cache, so a workload dominated by logged-in users would benefit much less.
+
+\textbf{Galera.} With the cache enabled, the cluster had no measurable effect on throughput or on
+the average response time (456.95 against 462.06~req/s; 251.48 against 251.00~ms), and its effect
+on the tail is inconclusive (p95 $+4.2\%$, p90 $-45\%$). This is expected, since the cache removes
+most of the database load and only uncached requests, such as the admin login, reach the cluster.
+The main benefit of Galera is availability, not speed, and JMeter does not measure that benefit.
 
 % -----------------------------------------------------------------
 \subsubsection{Optimization recommendations}
 
-\pending{number of backend containers and cache settings, based on the measured knee of the
-throughput curve and the cache hit ratio.}
+\begin{itemize}[nosep]
+  \item \textbf{Number of backend containers:} the data show no gain from one to three replicas
+        on this VM, so the optimum could not be determined. On a single host, two replicas are
+        enough for redundancy; more only make sense if CPU is not saturated, or if they run on
+        additional hosts. Locating the optimum requires runs with 1, 2, 3 and 4 replicas under
+        sustained load.
+  \item \textbf{Cache:} caching is the most effective optimization (15 times higher throughput and
+        15 times lower average response time). Keep the 5-minute validity for anonymous pages, add an explicit bypass
+        for authenticated users and \texttt{proxy\_cache\_lock}, and tune the validity and the
+        cache size from the measured hit ratio.
+  \item \textbf{Algorithm:} \texttt{least\_conn} is a reasonable default, as it was not worse than
+        round-robin and handles requests of different cost better. Avoid \texttt{ip\_hash} unless
+        affinity is required, as clients behind one NAT address would all hit one replica.
+  \item \textbf{Database:} use Galera for availability, accepting a latency penalty on the
+        uncached and authenticated paths, and put a database proxy in front of it.
+  \item \textbf{Test method:} repeat each scenario several times to quantify the variation, and
+        increase the number of users for the cached stacks until they saturate: 130 users
+        saturate the uncached stacks, but the limit of the cached ones was not located.
+\end{itemize}
 
 % -----------------------------------------------------------------
 \subsubsection{Additional features: health checks, SSL termination, sticky sessions}
@@ -168,23 +330,26 @@ throughput curve and the cache hit ratio.}
         containers and does not tell Nginx anything.
   \item \textbf{SSL termination:} terminating TLS at Nginx keeps the WordPress containers
         HTTP-only and puts certificates in one place. It is also a prerequisite for HTTP/2
-        (\texttt{listen 443 ssl http2}) and HTTP/3/QUIC (bonus) \pending{optional bonus}.
+        (\texttt{listen 443 ssl; http2 on;}, Nginx 1.25.1 or later) and HTTP/3/QUIC
+        (\texttt{listen 443 quic}, with UDP 443 published).
   \item \textbf{Sticky sessions:} available via \texttt{ip\_hash} (or \texttt{hash \$cookie\_\ldots}).
-        They are not needed while sessions live on the shared volume or in the database, and they
-        hurt balance (see above).
+        They are not needed while the keys live on the shared volume and the session tokens in the
+        database, and they hurt balance.
 \end{itemize}
 
 % -----------------------------------------------------------------
 \subsubsection{Production considerations}
 
 \begin{itemize}[nosep]
-  \item \textbf{Security:} split frontend and backend networks so only WordPress reaches the
-        database, never publish database ports, and move the hard-coded passwords
-        (\texttt{reas2024}) into Docker secrets.
+  \item \textbf{Security:} keep the frontend/backend network split so only WordPress reaches the
+        database, never publish database ports, and move the hard-coded passwords into Docker
+        secrets. Pin image versions instead of \texttt{latest}.
   \item \textbf{Reliability:} Nginx itself is now a single point of failure. Production needs two
         instances behind a VIP (keepalived) or a cloud load balancer. Galera needs an odd node
-        count (3) to keep quorum after one node fails.
+        count (3) to keep quorum after one node fails, and the static replica-to-node mapping
+        should be replaced by a database proxy. Back up the database (\texttt{mariabackup}) and the
+        \texttt{wp\_data} volume, and monitor \texttt{wsrep\_cluster\_size}.
   \item \textbf{Zero-downtime updates:} Compose has no rolling update. Replicas have to be
         updated one at a time while Nginx's passive checks route around the restarting container.
-        This gap is what motivates the Kubernetes chapter (Section~\ref{sec:k8s-results}).
+        This gap is what motivates the Kubernetes chapter.
 \end{itemize}
