@@ -168,8 +168,11 @@ The slowest endpoints were the ones that call \texttt{currencyservice} and
 \texttt{cartservice} (\texttt{POST /cart} 65 ms, \texttt{POST /setCurrency} 58 ms,
 \texttt{POST /cart/checkout} 56 ms at USERS=200), against 35--45 ms for product pages.
 
-The tests using Apache JMeter were not executed. 
+The tests using Apache JMeter were not executed.
 Per-service kubectl top snapshots were not taken.
+The brief's third scaling scenario, applying lower-than-default CPU/memory limits and observing
+the resulting behaviour, was not performed either; only the default resource requests/limits
+shipped with the manifests were exercised.
 
 % =================================================================
 \subsubsection{Scaling experiments}
@@ -225,6 +228,44 @@ $\sim$8:50 & USERS$\rightarrow$200      &      &   & \\
 \end{tabular}
 \caption{Load events $\rightarrow$ HPA decisions $\rightarrow$ CPU $\rightarrow$ replicas.}
 \end{table}
+
+The table above is built from the raw session transcript
+(\texttt{kuber/lab\_output\_20261102\_170604.log}); the excerpt below is the actual scale-up
+moment it summarizes, captured verbatim:
+
+\begin{verbatim}
+$ kubectl get hpa currencyservice-hpa
+NAME                  REFERENCE                    TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+currencyservice-hpa   Deployment/currencyservice   cpu: 67%/50%   1         5         1          8m30s
+
+$ kubectl get pods -l app=currencyservice
+NAME                              READY   STATUS    RESTARTS      AGE
+currencyservice-d49b9844d-nqch7   1/1     Running   0             16s
+currencyservice-d49b9844d-nwqhq   1/1     Running   1 (18m ago)   62m
+
+$ kubectl get hpa currencyservice-hpa
+NAME                  REFERENCE                    TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+currencyservice-hpa   Deployment/currencyservice   cpu: 33%/50%   1         5         2          11m
+\end{verbatim}
+
+A second excerpt from the same log shows the frontend rolling update behaviour described above
+(revision 1 $\rightarrow$ 2, zero ready-endpoint gap):
+
+\begin{verbatim}
+$ kubectl set image deployment/frontend server=.../frontend:v0.10.2
+deployment.apps/frontend image updated
+
+$ kubectl rollout status deployment/frontend
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+deployment "frontend" successfully rolled out
+
+$ kubectl rollout history deployment/frontend
+deployment.apps/frontend
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+\end{verbatim}
 
 \textbf{Critical analysis.}
 \begin{itemize}[nosep]
