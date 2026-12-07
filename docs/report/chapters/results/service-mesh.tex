@@ -172,20 +172,30 @@ recovery, which makes ejections short and rare and limits what can be observed h
         SPIFFE identity. As expected, \texttt{recommendationservice} and
         \texttt{checkoutservice} also call \texttt{productcatalogservice}, so they are denied
         (RBAC 403 in Kiali) and recommendations and checkout break. This shows that an allow-list
-        has to cover every legitimate caller (Figure~\ref{fig:authorization-policy}).
- 
+        has to cover every legitimate caller (Figures~\ref{fig:authorization-policy-detail}
+        and~\ref{fig:authorization-policy}).
+
   \item \textbf{Default deny} (\texttt{default-deny-policy.yaml}, \texttt{spec: \{\}}). All
         traffic in the namespace is denied, the application breaks and Kiali shows red edges
         (Figure~\ref{fig:default-deny}).
 \end{itemize}
- 
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/auth-policy-details.png}
+  \caption{\texttt{kubectl describe authorizationpolicy productcatalog-access}: the applied policy
+  only lists \texttt{frontend} as an allowed caller of \texttt{productcatalogservice}.}
+  \label{fig:authorization-policy-detail}
+\end{figure}
+
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-denied-requests.png}
-  \caption{Kiali graph after applying \texttt{productcatalog-authz.yaml}.}
+  \caption{Kiali graph after applying \texttt{productcatalog-authz.yaml}: the effect of the policy
+  above — calls from services other than \texttt{frontend} are denied.}
   \label{fig:authorization-policy}
 \end{figure}
- 
+
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-deny-all-policy.png}
