@@ -8,7 +8,7 @@ The written report deliverable for this coursework.
   - `results.tex` — `\section{Results}`, which `\input`s one file per lab chapter from
     `chapters/results/`, in brief order: `wordpress.tex`, `kubernetes.tex`, `service-mesh.tex`.
   - `conclusion.tex` — `\section{Conclusion}`, one paragraph per lab summarizing findings and
-    any remaining/disclosed gaps.
+    naming anything that was not done.
 - `template.pdf` — compiled output (`latexmk -pdf template.tex`).
 
 ## Building

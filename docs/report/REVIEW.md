@@ -12,23 +12,23 @@ cleanly (`latexmk -pdf template.tex`, 29 pages, no undefined references).
 | Kubernetes | `chapters/results/kubernetes.tex` | Complete — real log data from `kuber/lab_output_20261102_170604.log` |
 | Service Mesh (Istio) | `chapters/results/service-mesh.tex` | Complete — Istio/Prometheus/Kiali/Grafana/Jaeger data |
 
-## Known open items
+## What was not done
 
-These are intentionally disclosed in the report itself (chapter text + conclusion), not hidden
-gaps — listed here so the team knows what's left if there's time to close them:
+This project is finished; the items below were not carried out and will not be revisited. They
+are disclosed here and in the report itself (chapter text + conclusion) rather than left
+unstated:
 
 - **Kubernetes — resource-constraints scenario.** The brief asks to apply lower-than-default
-  CPU/memory limits and observe behavior; not yet run.
+  CPU/memory limits and observe behavior. Not run.
 - **Kubernetes — JMeter user journeys.** Browse/add-to-cart/checkout JMeter test plans were not
-  executed (only the built-in Locust load generator was used).
+  executed; only the built-in Locust load generator was used.
 - **Kubernetes — explicit pod-kill test, scale-down timing, 1/3/5-replica steady-state
-  throughput.** Noted as remaining in the conclusion.
-- **Service Mesh — circuit breaker.** The `DestinationRule`/outlier-detection config is applied
-  and explained, but its effect could not be observed: Minikube's single-node, low-latency
-  environment ejects and recovers hosts too fast to see in practice.
+  throughput.** Not run; see the conclusion.
+- **Service Mesh — circuit breaker effect.** The `DestinationRule`/outlier-detection config was
+  applied and is explained in the report, but its effect was not observed: Minikube's
+  single-node, low-latency environment ejects and recovers hosts too fast to see in practice.
 
-All four require running more experiments against the live Minikube/Istio cluster — whoever picks
-this up next will need lab access to close them out.
+All four would have required more time on the live Minikube/Istio cluster than was available.
 
 ## Structure
 
