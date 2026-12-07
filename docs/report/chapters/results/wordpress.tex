@@ -113,7 +113,7 @@ explicitly for the login cookies and for \texttt{wp-admin}, and add \texttt{prox
 avoid several simultaneous misses reaching the backends.
 
 \textbf{Galera cluster}: three \texttt{mariadb:11} nodes with \texttt{--wsrep-on=ON}, row-based binlog,
-\texttt{innodb-autoinc-lock-mode=2} and \texttt{mariabackup} SST. \texttt{db} bootstraps the
+\texttt{mariabackup} SST and \texttt{innodb-autoinc-lock-mode=2}. \texttt{db} bootstraps the
 cluster with \texttt{--wsrep-new-cluster}; \texttt{db2}/\texttt{db3} join through
 \texttt{gcomm://db,db2,db3} and only start once \texttt{db} is healthy. The cluster is
 multi-master and replicates synchronously: every node holds the full dataset and every write is

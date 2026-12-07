@@ -1,5 +1,7 @@
 \section{Conclusion}
 
+\textbf{WordPress / load balancing}: Wordpress deployment was evaluated in four configurations: a single container, three replicas behind an Nginx load balancer, Nginx caching, and a three-node Galera cluster. All tests used the same JMeter plan, with 130 virtual users generating continuous load. Horizontal scaling alone did not improve performance, among the balancing algorithms, least\_conn was considered to have performed the best, round\_robin had high p95 and p90 percentile values, and while ip\_hash performed similar to least\_conn, it behaved like a single container. Nginx caching was by far the most effective optimization.  
+
 \textbf{Kubernetes} (complete, from \texttt{kuber/lab\_output\_20261102\_170604.log}): manual
 scaling, an HPA scale-up from 1 to 2 replicas about two minutes after load crossed the 50\%
 target, a zero-downtime rolling update and rollback (revisions 1$\rightarrow$2$\rightarrow$3), probe-driven
@@ -10,10 +12,7 @@ connection, so HPA's average CPU fell without the load actually being shared. Re
 (explicit pod-kill test, scale-down timing, JMeter journeys, 1/3/5-replica throughput) are
 marked in Section~\ref{sec:k8s-results}.
 
-\textbf{WordPress / load balancing} and \textbf{Service Mesh}: configurations and automation are
-in place (\texttt{wordpress/}, \texttt{servicemesh/}), and every result the brief requires has a
-reserved, clearly marked place in Sections~\ref{sec:wp-results} and~\ref{sec:mesh-results}.
-Running the benchmarks will fill them. The main open question is the one the brief poses: for an
-application of Online Boutique's size, is the service mesh's added complexity justified by its
-traffic-management and security gains over plain Kubernetes Services? The gRPC imbalance we
-measured suggests that, for this application at least, part of the answer is yes.
+\textbf{Service Mesh}: configurations and automation are
+in place (\texttt{servicemesh/}), and every result the brief requires has a
+reserved, clearly marked place in Section~\ref{sec:mesh-results}.
+Running the benchmarks will fill them. The main open question is the one the brief poses: for an application of Online Boutique's size, is the service mesh's added complexity justified by its traffic-management and security gains over plain Kubernetes Services? The gRPC imbalance we measured suggests that, for this application at least, part of the answer is yes.

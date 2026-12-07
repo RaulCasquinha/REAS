@@ -1,22 +1,16 @@
 \section{Introduction}
 
-This report covers the three chapters of the REAS Web Performance Project (full brief in
-\texttt{docs/work/work\_instructions.md}), each building on the previous one:
+This report covers the three chapters of the REAS Web Performance Project, each building on the previous one:
 
 \begin{enumerate}[nosep]
-  \item \textbf{Load balancing and web caching} (Section~\ref{sec:wp-results}): a WordPress +
+  \item \textbf{Load balancing and web caching}: a WordPress +
         MariaDB stack on Docker Compose, scaled from one container to three behind an Nginx load
         balancer, then to a three-node Galera database cluster, and benchmarked with Apache JMeter.
-  \item \textbf{Container orchestration with Kubernetes} (Section~\ref{sec:k8s-results}): the Google
+  \item \textbf{Container orchestration with Kubernetes}: the Google
         Online Boutique microservices demo (11 services) on Minikube, exercising manual and
         automatic scaling, rolling updates, self-healing and service discovery.
-  \item \textbf{Service mesh with Istio} (Section~\ref{sec:mesh-results}): Istio layered on the same
+  \item \textbf{Service mesh with Istio}: Istio layered on the same
         cluster for traffic management, mTLS, observability, fault injection and circuit breaking.
 \end{enumerate}
 
-Each results section follows that chapter's ``What to include in the report?'' checklist from the
-brief, item by item. The Kubernetes chapter was fully executed and logged
-(\texttt{kuber/lab\_output\_20261102\_170604.log}); all its figures come from that run. The
-WordPress stacks and the Istio automation are written but not yet benchmarked. Wherever a
-required measurement does not exist yet, the report says so with a red
-\pending{\ldots} marker instead of an estimated value.
+Each section will present its topology/architecture, configuration used, performance measurements analyzed and analysis of the captured data, along with ``What to include in the report?'' checklist.
