@@ -107,7 +107,7 @@ the load generator). Both are needed because a VirtualService bound to a gateway
 to sidecar-to-sidecar calls. Weights are shifted 90/10 $\rightarrow$ 50/50 $\rightarrow$ 0/100
 (Figure~\ref{fig:canary}); rollback is a single JSON patch back to 100/0, with no redeploy.
  
-\begin{figure*}[!t]
+\begin{figure}[!htbp]
   \centering
   \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/kiali-90-10.png}
@@ -138,7 +138,7 @@ to sidecar-to-sidecar calls. Weights are shifted 90/10 $\rightarrow$ 50/50 $\rig
   \end{minipage}
   \caption{Canary rollout: Kiali traffic distribution (top) and Grafana v1 vs.\ v2 request rate (bottom) at each weight.}
   \label{fig:canary}
-\end{figure*}
+\end{figure}
 \FloatBarrier
  
 \paragraph{Circuit breaker.}
