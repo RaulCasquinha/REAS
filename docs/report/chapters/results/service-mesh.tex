@@ -4,7 +4,7 @@
 % =================================================================
 \subsubsection{Architecture}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm and 1.0cm]
   \node[ext] (cl) {Client\\:80};
@@ -28,6 +28,7 @@
 Envoy. Every Online Boutique pod becomes \texttt{2/2} (application container + \texttt{istio-proxy}).}
 \label{fig:mesh-architecture}
 \end{figure}
+\FloatBarrier
  
 % =================================================================
 \subsubsection{Installation and configuration}
@@ -53,19 +54,20 @@ Envoy. Every Online Boutique pod becomes \texttt{2/2} (application container + \
         with 100\% sampling (lab only; 1--5\% in production).
 \end{itemize}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/instalation-verification.png}
   \caption{Istio installation verification.}
   \label{fig:installation-check}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/sidecar-injection.png}
   \caption{Sidecar injection check: all pods show \texttt{READY 2/2}.}
   \label{fig:sidecar-injection}
 \end{figure}
+\FloatBarrier
  
 % =================================================================
 \subsubsection{Traffic management}
@@ -82,19 +84,20 @@ and~\ref{fig:currency-service-rr}), we observe that round-robin consumes about 1
 CPU than least-request, while memory usage rises by about 4\%. This is plausible, since
 round-robin uses a simpler traffic distribution technique.
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/currency-service-lr.png}
   \caption{Resource usage of \texttt{currencyservice} with least-request load balancing.}
   \label{fig:currency-service-lr}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/currency-service-rr.png}
   \caption{Resource usage of \texttt{currencyservice} with round-robin load balancing.}
   \label{fig:currency-service-rr}
 \end{figure}
+\FloatBarrier
  
 \paragraph{Canary deployment (90/10, 50/50, 0/100).}
 \texttt{frontend} is labelled \texttt{version: v1}, and a copy, \texttt{frontend-v2}, runs
@@ -104,38 +107,39 @@ the load generator). Both are needed because a VirtualService bound to a gateway
 to sidecar-to-sidecar calls. Weights are shifted 90/10 $\rightarrow$ 50/50 $\rightarrow$ 0/100
 (Figure~\ref{fig:canary}); rollback is a single JSON patch back to 100/0, with no redeploy.
  
-\begin{figure*}[h!]
+\begin{figure*}[!t]
   \centering
-  \begin{subfigure}[h!]{0.32\textwidth}
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/kiali-90-10.png}
-    \caption{Kiali, 90/10}
-  \end{subfigure}\hfill
-  \begin{subfigure}[h!]{0.32\textwidth}
+    \par\smallskip\centering\footnotesize Kiali, 90/10\par
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/kiali-50-50.png}
-    \caption{Kiali, 50/50}
-  \end{subfigure}\hfill
-  \begin{subfigure}[h!]{0.32\textwidth}
+    \par\smallskip\centering\footnotesize Kiali, 50/50\par
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/kiali-0-100.png}
-    \caption{Kiali, 0/100}
-  \end{subfigure}
+    \par\smallskip\centering\footnotesize Kiali, 0/100\par
+  \end{minipage}
  
   \medskip
  
-  \begin{subfigure}[h!]{0.32\textwidth}
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/grafana-90-10.png}
-    \caption{Grafana, 90/10}
-  \end{subfigure}\hfill
-  \begin{subfigure}[h!]{0.32\textwidth}
+    \par\smallskip\centering\footnotesize Grafana, 90/10\par
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/grafana-50-50.png}
-    \caption{Grafana, 50/50}
-  \end{subfigure}\hfill
-  \begin{subfigure}[h!]{0.32\textwidth}
+    \par\smallskip\centering\footnotesize Grafana, 50/50\par
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\textwidth}
     \includegraphics[width=\linewidth]{chapters/results/screenshots/service-mesh/grafana-0-100.png}
-    \caption{Grafana, 0/100}
-  \end{subfigure}
+    \par\smallskip\centering\footnotesize Grafana, 0/100\par
+  \end{minipage}
   \caption{Canary rollout: Kiali traffic distribution (top) and Grafana v1 vs.\ v2 request rate (bottom) at each weight.}
   \label{fig:canary}
 \end{figure*}
+\FloatBarrier
  
 \paragraph{Circuit breaker.}
 \texttt{frontend-circuitbreaker.yaml} is deliberately aggressive for the demo: 1 connection,
@@ -175,19 +179,20 @@ recovery, which makes ejections short and rare and limits what can be observed h
         (Figure~\ref{fig:default-deny}).
 \end{itemize}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-denied-requests.png}
   \caption{Kiali graph after applying \texttt{productcatalog-authz.yaml}.}
   \label{fig:authorization-policy}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-deny-all-policy.png}
   \caption{Kiali graph after applying the default-deny policy: all edges are red.}
   \label{fig:default-deny}
 \end{figure}
+\FloatBarrier
  
 % =================================================================
 \subsubsection{Observability}
@@ -210,26 +215,27 @@ recovery, which makes ejections short and rare and limits what can be observed h
         and Locust's aggregate.
 \end{itemize}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/jaeger-evidence.png}
   \caption{Jaeger trace of a checkout request.}
   \label{fig:jaeger-evidence}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-evidence.png}
   \caption{Kiali service dependency graph.}
   \label{fig:kiali-evidence}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/grafana-evidence.png}
   \caption{Grafana Istio dashboard.}
   \label{fig:grafana-evidence}
 \end{figure}
+\FloatBarrier
  
 % =================================================================
 \subsubsection{Fault injection}
@@ -251,38 +257,39 @@ recovery, which makes ejections short and rare and limits what can be observed h
         and~\ref{fig:kiali-currency-evidence}).
 \end{itemize}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/jaeger-currency-delay.png}
   \caption{Jaeger traces after applying the currency delay.}
   \label{fig:jaeger-traces}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/frontend-abort-injection.png}
   \caption{Frontend abort injection: HTTP 503 on mesh-internal requests.}
   \label{fig:frontend-abort-evidence}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/kiali-currency-delay.png}
   \caption{Kiali graph after applying the currency delay.}
   \label{fig:kiali-currency-evidence}
 \end{figure}
  
-\begin{figure}[h!]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.8\columnwidth]{chapters/results/screenshots/service-mesh/grafana-currency-delay.png}
   \caption{Grafana dashboard after applying the currency delay.}
   \label{fig:grafana-currency-evidence}
 \end{figure}
+\FloatBarrier
  
 % =================================================================
 \subsubsection{Performance impact}
  
-\begin{table}[h!]
+\begin{table}[!htbp]
 \centering
 \begin{tabular}{lrrrrr}
 \toprule
@@ -302,7 +309,7 @@ Overhead is the P50 increase relative to the baseline.}
 \label{tab:traffic-overhead}
 \end{table}
  
-\begin{table}[h!]
+\begin{table}[!htbp]
 \centering
 \begin{tabular}{lrrrr}
 \toprule
@@ -317,6 +324,7 @@ Overhead (\%) & 7.8\% & 10.8\% & 9.5\% & $-3.1$\% \\
 traffic in PERMISSIVE mode, this isolates the cost of enforcement rather than plaintext vs.\ mTLS.}
 \label{tab:mtls-overhead}
 \end{table}
+\FloatBarrier
  
 The expected mTLS overhead is +1--3 ms for P50, +3--5 ms for P95 and +5--10\% for CPU. Our P50
 (+3.9 ms) and CPU (+9.5\%) are close to or slightly above this range, while P95 (+10.6 ms) is
