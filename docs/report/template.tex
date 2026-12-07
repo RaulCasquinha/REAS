@@ -15,8 +15,6 @@
 \usepackage[export]{adjustbox}
 \usepackage{placeins}
 \usepackage{seqsplit}
-\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
-%\addbibresource{bib/references.bib}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
@@ -25,9 +23,6 @@
          db/.style={draw,rounded corners,fill=orange!12,minimum height=0.8cm,align=center,font=\small},
          mesh/.style={draw,rounded corners,fill=green!10,minimum height=0.8cm,align=center,font=\small},
          call/.style={-{Stealth[length=2mm]},thin}}
-% Marks content the brief requires but for which no measured data exists yet.
-% grep for \pending to list every open item; never replace one with invented numbers.
-\newcommand{\pending}[1]{\textcolor{red}{\textbf{[PENDING: #1]}}}
 \usepackage[acronym,nomain,nopostdot]{glossaries}
 \makenoidxglossaries
 
@@ -122,7 +117,6 @@
 
 \newpage
 \input{chapters/conclusion}
-%\printbibliography[title={Referências}]
 
 
 % ----------------- Relatorio --------------
