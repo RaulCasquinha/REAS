@@ -23,10 +23,14 @@ from PERMISSIVE to STRICT mTLS added roughly +8\% P50 latency and +9--10\% CPU, 
 range for TLS enforcement overhead. An authorization policy restricting
 \texttt{productcatalogservice} to calls from \texttt{frontend} correctly denied
 \texttt{recommendationservice} and \texttt{checkoutservice}, breaking those flows as expected, and
-a default-deny policy broke the whole mesh, both confirmed in Kiali. The one feature we were not
-able to demonstrate is the circuit breaker: the configuration was applied, but Minikube's
-single-node, low-latency environment ejected and recovered hosts too quickly for the effect to be
-observed, as disclosed in the \nameref{sec:mesh-results} section. The main open question is the one the
+a default-deny policy broke the whole mesh, both confirmed in Kiali. Four items from the brief
+were not completed: the circuit breaker's effect was not observed (the configuration was applied,
+but Minikube's single-node, low-latency environment ejected and recovered hosts too quickly to
+see it); no screenshot or query result was captured as direct evidence of encrypted traffic
+(Kiali security badges or the mTLS-connections Prometheus metric); and neither the per-sidecar
+CPU/memory overhead nor the control plane's own resource consumption were measured, so the
+mTLS/traffic-management overhead reported above is not combined into a single total figure. All
+four are detailed in the \nameref{sec:mesh-results} section. The main open question is the one the
 brief poses: for an application of Online Boutique's size, is the service mesh's added complexity
 justified by its traffic-management and security gains over plain Kubernetes Services? The gRPC
 imbalance we measured in the Kubernetes chapter, which Istio's per-request load balancing

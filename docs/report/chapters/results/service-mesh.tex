@@ -180,6 +180,12 @@ recovery, which makes ejections short and rare and limits what can be observed h
         (Figure~\ref{fig:default-deny}).
 \end{itemize}
 
+Direct evidence of encryption itself was not captured: no screenshot of Kiali's security badges
+(padlock icons on the graph edges) or of the \texttt{istio\_tcp\_connections\_opened\_total\{...
+connection\_security\_policy="mutual\_tls"\}} Prometheus query was taken. What is shown above is
+the \emph{effect} of mTLS-backed identity (the authorization policy and its denials), not a
+direct capture of encrypted traffic.
+
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\columnwidth]{chapters/results/screenshots/service-mesh/auth-policy-details.png}
@@ -341,6 +347,13 @@ The expected mTLS overhead is +1--3 ms for P50, +3--5 ms for P95 and +5--10\% fo
 well above it. Given the noise in the P95 values across configurations (for example,
 round-robin 141 ms vs.\ random 99.1 ms), which is plausibly caused by the shared lab VM, the P95 result
 should be interpreted with caution.
+
+Three measurements the brief also asks for were not taken: a per-sidecar CPU/memory breakdown
+(\texttt{kubectl top pods --containers}, comparing each \texttt{istio-proxy} against its
+application container), the control plane's own resource consumption
+(\texttt{kubectl top pods -n istio-system}), and a single combined "total Istio overhead" figure
+tying the two tables above together with the sidecar and control-plane numbers. What is reported
+above is the traffic-management and mTLS overhead in isolation, not the full picture.
 
 % =================================================================
 \subsubsection{Critical analysis}
