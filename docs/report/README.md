@@ -3,17 +3,13 @@
 The written report deliverable for this coursework.
 
 - `template.tex` — main file: preamble, title page, table of contents, then `\input`s each chapter.
-- `chapters/` — the report content, one file per section:
-  - `01-abstract.tex`, `02-introduction.tex`, `03-state-of-the-art.tex`, `04-methodology.tex`
-  - `05-results.tex` — `\section{Results}`, which `\input`s one file per lab chapter from
-    `chapters/results/` (`kubernetes.tex`, `service-mesh.tex`; add `wordpress.tex` here when written)
-  - `06-discussion.tex`, `07-conclusion.tex`
+- `chapters/` — the report content:
+  - `introduction.tex` — `\section{Introduction}`, overview of the three lab chapters.
+  - `results.tex` — `\section{Results}`, which `\input`s one file per lab chapter from
+    `chapters/results/`, in brief order: `wordpress.tex`, `kubernetes.tex`, `service-mesh.tex`.
+  - `conclusion.tex` — `\section{Conclusion}`, one paragraph per lab summarizing findings and
+    any remaining/disclosed gaps.
 - `template.pdf` — compiled output (`latexmk -pdf template.tex`).
-- `bibliography/` — `references.bib` for citations (currently empty; `\addbibresource` is
-  commented out in `template.tex` until there's something to cite).
-- `ref.tex` — **not part of this report.** It's a leftover Software Requirements Specification for
-  an unrelated "Plan-Scales" project from a different course. Not included/referenced by
-  `template.tex`; safe to ignore or remove.
 
 ## Building
 
@@ -25,6 +21,6 @@ latexmk -pdf template.tex
 
 | Chapter | Report section | Status |
 |---|---|---|
-| WordPress / Load Balancing | — (`chapters/results/wordpress.tex` to be added) | Not written yet (chapter itself not benchmarked) |
-| Kubernetes | `chapters/results/kubernetes.tex` | Complete, backed by real log data |
-| Service Mesh | `chapters/results/service-mesh.tex` | Marked pending — script written, not yet executed |
+| WordPress / Load Balancing | `chapters/results/wordpress.tex` | Complete, backed by real JMeter/`docker stats` data |
+| Kubernetes | `chapters/results/kubernetes.tex` | Complete, backed by real log data (`kuber/lab_output_20261102_170604.log`). Disclosed gaps: JMeter user-journey tests and the brief's resource-constraints scenario were not run; see Section "Scaling experiments" and the conclusion. |
+| Service Mesh | `chapters/results/service-mesh.tex` | Complete, backed by real Istio/Prometheus/Kiali/Grafana/Jaeger data. Disclosed gap: the circuit breaker was configured but its effect could not be observed on single-node Minikube; see the "Traffic management" subsection and the conclusion. |
