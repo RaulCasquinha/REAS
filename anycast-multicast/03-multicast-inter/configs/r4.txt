@@ -1,0 +1,54 @@
+! Domain 2 — Router 4 (mirrors r1) — lo0: 172.17.0.1/32
+! eth1 -> r6 (intra-domain), eth2 -> client2 (receiver)
+! Candidate Anycast RP for domain 2 (shares Loopback1 with r6).
+configure terminal
+hostname r4
+!
+interface Loopback0
+   ip address 172.17.0.1/32
+!
+interface Loopback1
+! domain 2's Anycast RP address, also configured on r6
+   ip address 172.17.100.1/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.17.13.1/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.21.254/24
+!
+ip routing
+!
+router ospf 1
+   router-id 172.17.0.1
+   network 172.17.0.1/32 area 0.0.0.0
+   network 172.17.100.1/32 area 0.0.0.0
+   network 172.17.13.0/24 area 0.0.0.0
+   network 192.168.21.0/24 area 0.0.0.0
+!
+router multicast
+   ipv4
+      routing
+! "software-forwarding sfe" omitted — confirmed a retired no-op on this cEOS
+! build (4.37.0F); see r1.txt's note (source2 attaches to r6, not here — see r6.txt's note).
+!
+router pim sparse-mode
+   ipv4
+      rp address 172.17.100.1
+!
+router msdp
+! intra-domain mesh with the other anycast-RP candidate (r6)
+   peer 172.17.0.3
+      local-interface Loopback0
+!
+interface Ethernet1
+   pim ipv4 sparse-mode
+!
+interface Ethernet2
+   pim ipv4 sparse-mode
+   ip igmp
+end
+write memory

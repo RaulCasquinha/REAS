@@ -1,0 +1,29 @@
+! DNS Server #1 — ISP#1, directly connected to r1:eth4 (192.168.101.0/24)
+! Loopback1 is the ANYCAST interface: same address configured on dns2.
+configure terminal
+hostname dns1
+!
+interface Ethernet1
+   no switchport
+   ip address 192.168.101.1/24
+   ip ospf network point-to-point
+!
+interface Loopback1
+   ip address 10.255.255.255/32
+!
+ip routing
+!
+router ospf 1
+   router-id 192.168.101.1
+   network 192.168.101.0/24 area 0.0.0.0
+   network 10.255.255.255/32 area 0.0.0.0
+   passive-interface default
+   no passive-interface Ethernet1
+!
+! DNS forwarding (brief's Arista KB link) is NOT configured: this node's role in the
+! lab is the anycast *endpoint*, not an actual resolving DNS service — no checklist
+! item in docs/work2/anycast_multicast_instructions.md requires DNS protocol testing,
+! and the "dns forwarding" CLI subtree isn't present on this cEOS build anyway
+! (`% Invalid input`). Disclosed in docs/report2/chapters/results/anycast.tex.
+end
+write memory

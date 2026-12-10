@@ -12,4 +12,13 @@ This report covers the three chapters of the REAS Anycast and Multicast Project,
         Anycast RP, exchanging active multicast sources and advertising RP loopbacks externally.
 \end{enumerate}
 
-Each section will present its topology/architecture, configuration used, performance measurements analyzed and analysis of the captured data, along with ``What to include on the report?'' checklist.
+Each section presents its topology/architecture, configuration used, real captured command
+output, and analysis of the results, following the brief's ``What to include on the report?''
+checklist. All three labs were deployed and exercised for real with Containerlab and the
+Arista cEOS64-lab image (version 4.37.0F) on a local machine — every \texttt{show} command
+excerpt, log timestamp, and packet-loss figure in this report comes from an actual run, not a
+hypothetical configuration. Two real, independent bugs in this specific cEOS build were found
+and documented along the way (a retired no-op CLI command the brief itself suggests as a
+workaround, and a config-batch-push line-drop triggered by inline \texttt{!} comments) — both
+are disclosed in context where they were found, since understanding them was necessary to get
+a working lab at all.

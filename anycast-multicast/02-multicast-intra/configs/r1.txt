@@ -1,0 +1,52 @@
+! Router 1 — lo0: 172.16.0.1/32. eth2 -> client (last-hop/receiver side)
+configure terminal
+hostname r1
+!
+interface Loopback0
+   ip address 172.16.0.1/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.12.1/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.1.254/24
+!
+interface Ethernet3
+   no switchport
+   ip address 172.16.13.1/24
+   ip ospf network point-to-point
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.1
+   network 172.16.0.1/32 area 0.0.0.0
+   network 172.16.12.0/24 area 0.0.0.0
+   network 172.16.13.0/24 area 0.0.0.0
+   network 192.168.1.0/24 area 0.0.0.0
+!
+router multicast
+   ipv4
+      routing
+! "software-forwarding sfe" omitted — confirmed a retired no-op on this cEOS
+! build (4.37.0F); see configs/r2.txt's note for the real fix that was needed.
+!
+router pim sparse-mode
+   ipv4
+      rp address 172.16.0.3
+!
+interface Ethernet1
+   pim ipv4 sparse-mode
+!
+interface Ethernet2
+! last-hop router: also enables IGMP toward the client
+   pim ipv4 sparse-mode
+   ip igmp
+!
+interface Ethernet3
+   pim ipv4 sparse-mode
+end
+write memory

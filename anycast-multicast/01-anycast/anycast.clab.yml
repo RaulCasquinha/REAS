@@ -1,0 +1,33 @@
+# Topology from docs/work2/anycast_multicast_instructions.md (Figure 1), with
+# the "Lab Network" link dropped: it needed a macvlan on a real host uplink
+# interface, which isn't portable across machines and isn't required for any
+# checklist item (outbound internet for `apk add` etc comes from
+# Containerlab's own management-network NAT instead). Disclosed as a
+# deliberate adaptation in docs/report2/chapters/results/anycast.tex.
+
+name: anycast
+
+topology:
+  kinds:
+    linux:
+      image: wbitt/network-multitool:extra
+    ceos:
+      image: ceos
+
+  nodes:
+    r1:
+      kind: ceos
+    r2:
+      kind: ceos
+    dns1:
+      kind: ceos
+    dns2:
+      kind: ceos
+    client:
+      kind: linux
+
+  links:
+    - endpoints: ["r1:eth1", "r2:eth1"]
+    - endpoints: ["r1:eth2", "client:eth1"]
+    - endpoints: ["r1:eth4", "dns1:eth1"]
+    - endpoints: ["r2:eth2", "dns2:eth1"]

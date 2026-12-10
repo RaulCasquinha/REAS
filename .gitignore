@@ -2,6 +2,7 @@
 *.aux
 *.lof
 docs/report/*.log
+docs/report2/*.log
 *.lot
 *.fls
 *.out
@@ -337,3 +338,7 @@ wordpress/active/
 servicemesh/istio-*/
 lab_output_*.log
 kuber/microservices-demo/
+
+## REAS anycast-multicast lab: proprietary Arista cEOS image, not for git
+anycast-multicast/images/*.tar.xz
+anycast-multicast/active/

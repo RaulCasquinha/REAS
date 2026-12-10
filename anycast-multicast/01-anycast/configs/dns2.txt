@@ -1,0 +1,25 @@
+! DNS Server #2 — ISP#2, directly connected to r2:eth2 (192.168.102.0/24)
+! Loopback1 is the ANYCAST interface: same address configured on dns1.
+configure terminal
+hostname dns2
+!
+interface Ethernet1
+   no switchport
+   ip address 192.168.102.1/24
+   ip ospf network point-to-point
+!
+interface Loopback1
+   ip address 10.255.255.255/32
+!
+ip routing
+!
+router ospf 1
+   router-id 192.168.102.1
+   network 192.168.102.0/24 area 0.0.0.0
+   network 10.255.255.255/32 area 0.0.0.0
+   passive-interface default
+   no passive-interface Ethernet1
+!
+! DNS forwarding is NOT configured here — see dns1.txt's comment for why.
+end
+write memory

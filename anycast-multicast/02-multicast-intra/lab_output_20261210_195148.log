@@ -1,0 +1,363 @@
+=== REAS Multicast Intra-Domain Lab (02-multicast-intra) ===
+Date: qui 10 dez 2026 19:51:48 WET
+
+
+[0;32m═══ 1 · DEPLOY TOPOLOGY ═══[0m
+
+$ sudo /nix/store/garibikxbiggkkzplskpkyy4k20ngznw-containerlab-0.71.0/bin/containerlab deploy -t multicast-intra.clab.yml
+19:51:48 INFO Containerlab started version=0.71.0
+19:51:48 INFO Parsing & checking topology file=multicast-intra.clab.yml
+19:51:48 WARN Unable to init module loader: stat /lib/modules/6.18.60/modules.dep: no such file or directory. Skipping...
+19:51:48 INFO Creating lab directory path=/home/raulc/Projects/ISEL/Mest_Ano2_Sem1/REAS/anycast-multicast/02-multicast-intra/clab-multicast-intra
+19:51:48 INFO Creating container name=client
+19:51:48 INFO Creating container name=source
+19:51:48 INFO Creating container name=r3
+19:51:48 INFO Creating container name=r2
+19:51:48 INFO Creating container name=r1
+19:51:48 INFO Created link: r1:eth1 ▪┄┄▪ r2:eth1
+19:51:48 INFO Running postdeploy actions for Arista cEOS 'r2' node
+19:51:48 INFO Created link: r1:eth2 ▪┄┄▪ client:eth1
+19:51:48 INFO Created link: r2:eth3 ▪┄┄▪ r3:eth2
+19:51:48 INFO Running postdeploy actions for Arista cEOS 'r3' node
+19:51:48 INFO Created link: r1:eth3 ▪┄┄▪ r3:eth1
+19:51:48 INFO Running postdeploy actions for Arista cEOS 'r1' node
+19:51:48 INFO Created link: r2:eth2 ▪┄┄▪ source:eth1
+19:52:15 INFO Adding host entries path=/etc/hosts
+19:52:15 ERRO failed to create hosts file: open /etc/hosts: read-only file system
+19:52:15 INFO Adding SSH config for nodes path=/etc/ssh/ssh_config.d/clab-multicast-intra.conf
+🎉 A newer containerlab version (0.83.0) is available!
+Release notes: https://containerlab.dev/rn/0.83/
+Run 'sudo clab version upgrade' or see https://containerlab.dev/install/ for installation options.
+[1m╭[0m[1m─────────────────────────────[0m[1m┬[0m[1m───────────────────────────────[0m[1m┬[0m[1m────────────────────[0m[1m┬[0m[1m───────────────────[0m[1m╮[0m
+[1m│[0m[1m             Name            [0m[1m│[0m[1m           Kind/Image          [0m[1m│[0m[1m        State       [0m[1m│[0m[1m   IPv4/6 Address  [0m[1m│[0m
+[1m├[0m[1m─────────────────────────────[0m[1m┼[0m[1m───────────────────────────────[0m[1m┼[0m[1m────────────────────[0m[1m┼[0m[1m───────────────────[0m[1m┤[0m
+│ clab-multicast-intra-client │ linux                         │ running            │ 172.20.20.5       │
+│                             │ wbitt/network-multitool:extra │ (health: starting) │ 3fff:172:20:20::5 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r1     │ ceos                          │ running            │ 172.20.20.4       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::4 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r2     │ ceos                          │ running            │ 172.20.20.2       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::2 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r3     │ ceos                          │ running            │ 172.20.20.3       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::3 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-source │ linux                         │ running            │ 172.20.20.6       │
+│                             │ wbitt/network-multitool:extra │ (health: starting) │ 3fff:172:20:20::6 │
+╰─────────────────────────────┴───────────────────────────────┴────────────────────┴───────────────────╯
+
+$ sudo /nix/store/garibikxbiggkkzplskpkyy4k20ngznw-containerlab-0.71.0/bin/containerlab inspect -t multicast-intra.clab.yml
+19:52:15 INFO Parsing & checking topology file=multicast-intra.clab.yml
+[1m╭[0m[1m─────────────────────────────[0m[1m┬[0m[1m───────────────────────────────[0m[1m┬[0m[1m────────────────────[0m[1m┬[0m[1m───────────────────[0m[1m╮[0m
+[1m│[0m[1m             Name            [0m[1m│[0m[1m           Kind/Image          [0m[1m│[0m[1m        State       [0m[1m│[0m[1m   IPv4/6 Address  [0m[1m│[0m
+[1m├[0m[1m─────────────────────────────[0m[1m┼[0m[1m───────────────────────────────[0m[1m┼[0m[1m────────────────────[0m[1m┼[0m[1m───────────────────[0m[1m┤[0m
+│ clab-multicast-intra-client │ linux                         │ running            │ 172.20.20.5       │
+│                             │ wbitt/network-multitool:extra │ (health: starting) │ 3fff:172:20:20::5 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r1     │ ceos                          │ running            │ 172.20.20.4       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::4 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r2     │ ceos                          │ running            │ 172.20.20.2       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::2 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-r3     │ ceos                          │ running            │ 172.20.20.3       │
+│                             │ ceos                          │                    │ 3fff:172:20:20::3 │
+├─────────────────────────────┼───────────────────────────────┼────────────────────┼───────────────────┤
+│ clab-multicast-intra-source │ linux                         │ running            │ 172.20.20.6       │
+│                             │ wbitt/network-multitool:extra │ (health: starting) │ 3fff:172:20:20::6 │
+╰─────────────────────────────┴───────────────────────────────┴────────────────────┴───────────────────╯
+
+[0;32m═══ 2 · PUSH DEVICE CONFIGURATION ═══[0m
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c "$(cat configs/r1.txt)"
+
+>    ip address 172.16.12.1/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 10
+
+>    ip address 192.168.1.254/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 15
+
+>    ip address 172.16.13.1/24
+
+! IP configuration will be ignored while interface Ethernet3 is not a routed port. at line 19
+
+>    pim ipv4 sparse-mode           ! last-hop router: also enables IGMP toward the client
+
+% Invalid input at line 45
+Copy completed successfully.
+
+$ docker exec clab-multicast-intra-r2 Cli -p 15 -c "$(cat configs/r2.txt)"
+
+>    ip address 172.16.12.2/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 10
+
+>    ip address 192.168.2.254/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 15
+
+>    ip address 172.16.23.2/24
+
+! IP configuration will be ignored while interface Ethernet3 is not a routed port. at line 19
+
+>    pim ipv4 sparse-mode           ! first-hop router toward the multicast source
+
+% Invalid input at line 52
+
+>    ip igmp                       ! required here too — see note above
+
+% Invalid input at line 53
+Copy completed successfully.
+
+$ docker exec clab-multicast-intra-r3 Cli -p 15 -c "$(cat configs/r3.txt)"
+
+>    ip address 172.16.13.3/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 10
+
+>    ip address 172.16.23.3/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 15
+Copy completed successfully.
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'configure terminal
+interface Ethernet2
+pim ipv4 sparse-mode
+ip igmp'
+
+$ docker exec clab-multicast-intra-r2 Cli -p 15 -c 'configure terminal
+interface Ethernet2
+pim ipv4 sparse-mode
+ip igmp'
+
+$ docker exec clab-multicast-intra-client ip addr add 192.168.1.10/24 dev eth1
+
+$ docker exec clab-multicast-intra-client ip route add 224.0.0.0/4 dev eth1
+
+$ docker exec clab-multicast-intra-source ip addr add 192.168.2.10/24 dev eth1
+
+$ docker exec clab-multicast-intra-source ip route add 224.0.0.0/4 dev eth1
+
+[0;32m═══ 3 · INSTALL IPERF2 ON CLIENT/SOURCE ═══[0m
+
+$ docker exec clab-multicast-intra-source apk add iperf
+(1/1) Installing iperf (2.2.1-r0)
+Executing busybox-1.37.0-r31.trigger
+OK: 319.3 MiB in 164 packages
+
+$ docker cp clab-multicast-intra-source:/usr/bin/iperf /tmp/iperf-multicast-intra
+
+$ docker cp /tmp/iperf-multicast-intra clab-multicast-intra-client:/usr/bin/iperf
+
+$ docker exec clab-multicast-intra-client chmod +x /usr/bin/iperf
+
+[0;32m═══ 4 · VERIFY PIM NEIGHBOURS / RP ═══[0m
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip pim neighbor'
+PIM Neighbor Table for default VRF
+Neighbor Address  Interface  Uptime    Expires   Mode    Transport  
+172.16.12.2       Ethernet1  00:00:41  00:01:33  sparse  datagram   
+172.16.13.3       Ethernet3  00:00:40  00:01:34  sparse  datagram
+
+$ docker exec clab-multicast-intra-r2 Cli -p 15 -c 'show ip pim neighbor'
+PIM Neighbor Table for default VRF
+Neighbor Address  Interface  Uptime    Expires   Mode    Transport  
+172.16.12.1       Ethernet1  00:00:41  00:01:32  sparse  datagram   
+172.16.23.3       Ethernet3  00:00:40  00:01:34  sparse  datagram
+
+$ docker exec clab-multicast-intra-r3 Cli -p 15 -c 'show ip pim neighbor'
+PIM Neighbor Table for default VRF
+Neighbor Address  Interface  Uptime    Expires   Mode    Transport  
+172.16.13.1       Ethernet1  00:00:40  00:01:32  sparse  datagram   
+172.16.23.2       Ethernet2  00:00:40  00:01:33  sparse  datagram
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip pim rp-hash 239.1.1.1'
+RP 172.16.0.3
+  PIM v2 Hash Values:
+  RP: 172.16.0.3
+    Uptime: 0:00:42, Expires: never, Priority: 0, HashMaskLen: 30, HashMaskValue: 1188417003, Override: False
+Hash Algorithm: Default 
+
+[0;32m═══ 5 · START MULTICAST STREAM ═══[0m
+
+$ docker exec -d clab-multicast-intra-client iperf -s -u -B 239.1.1.1 -i 1
+
+$ docker exec -d clab-multicast-intra-source iperf -c 239.1.1.1 -u -T 32 -t 120 -i 1
+
+[0;32m═══ 6 · VERIFY MULTICAST TREE ═══[0m
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip igmp interface Ethernet2'
+Ethernet2 is up
+  IGMP on this interface: enabled
+  Interface address: 192.168.1.254
+  Multicast routing on this interface: enabled
+  Multicast TTL threshold: 0
+  Current IGMP router version: 3
+  IGMP query interval: 125 seconds
+  IGMP max query response time: 100 deciseconds
+  Last member query response interval: 10 deciseconds
+  Last member query response count: 2
+  IGMP querier: 192.168.1.254
+  Robustness: 2
+  Require router alert: routerAlertOptionalConnected
+  Startup query interval: 312 deciseconds
+  Startup query count: 2
+  General query timer expiry: 0:01:36
+  Multicast groups joined:
+    239.1.1.1
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.1.1.1
+  0.0.0.0, 0:00:17, RP 172.16.0.3, flags: W
+    Incoming interface: Ethernet3
+    RPF route: [U] 172.16.0.3/32 [110/20] via 172.16.13.3
+    Outgoing interface list:
+      Ethernet2
+  192.168.2.10, 0:00:15, flags: SRP
+    Incoming interface: Ethernet1
+    RPF route: [U] 192.168.2.0/24 [110/20] via 172.16.12.2
+    Outgoing interface list:
+      Ethernet2
+
+$ docker exec clab-multicast-intra-r2 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.1.1.1
+  192.168.2.10, 0:00:15, flags: SLP
+    Incoming interface: Ethernet2
+    RPF route: [U] 192.168.2.0/24 [0/0]
+    Outgoing interface list:
+      Ethernet1
+
+$ docker exec clab-multicast-intra-r3 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.1.1.1
+  0.0.0.0, 0:00:17, RP 172.16.0.3, flags: WL
+    Incoming interface: Register
+    Outgoing interface list:
+      Ethernet1
+  192.168.2.10, 0:00:15, flags: NCPE
+    Incoming interface: Register
+
+[0;32m═══ 7 · FAILURE / RECONVERGENCE TEST ═══[0m
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'configure terminal
+interface Ethernet3
+shutdown'
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.1.1.1
+  0.0.0.0, 0:00:27, RP 172.16.0.3, flags: W
+    Incoming interface: Ethernet1
+    RPF route: [U] 172.16.0.3/32 [110/30] via 172.16.12.2
+    Outgoing interface list:
+      Ethernet2
+  192.168.2.10, 0:00:25, flags: SP
+    Incoming interface: Ethernet1
+    RPF route: [U] 192.168.2.0/24 [110/20] via 172.16.12.2
+    Outgoing interface list:
+      Ethernet2
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'configure terminal
+interface Ethernet3
+no shutdown'
+
+$ docker exec clab-multicast-intra-r1 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.1.1.1
+  0.0.0.0, 0:00:38, RP 172.16.0.3, flags: W
+    Incoming interface: Ethernet3
+    RPF route: [U] 172.16.0.3/32 [110/20] via 172.16.13.3
+    Outgoing interface list:
+      Ethernet2
+  192.168.2.10, 0:00:35, flags: SRP
+    Incoming interface: Ethernet1
+    RPF route: [U] 192.168.2.0/24 [110/20] via 172.16.12.2
+    Outgoing interface list:
+      Ethernet2
+
+[0;32m═══ DONE ═══[0m

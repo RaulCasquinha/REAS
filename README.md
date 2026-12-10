@@ -34,6 +34,16 @@ flowchart TD
     CH1 --> R
     CH2 --> R
     CH3 --> R
+
+    subgraph CH4["anycast-multicast/ — Anycast & Multicast (work2)"]
+        D1["01-anycast<br/>OSPF Anycast"]
+        D2["02-multicast-intra<br/>PIM-SM, one domain"]
+        D3["03-multicast-inter<br/>PIM-SM, two domains + MSDP"]
+        D1 -.-> D2 --> D3
+    end
+
+    R2["docs/report2/ — written report (work2)"]
+    CH4 --> R2
 ```
 
 ## Repository layout
@@ -45,6 +55,9 @@ flowchart TD
 | [`servicemesh/`](servicemesh/README.md) | Service mesh with Istio | Scripted, not yet executed |
 | [`docs/work/`](docs/work/README.md) | Assignment brief | — |
 | [`docs/report/`](docs/report/README.md) | Written report (LaTeX) | In progress |
+| [`anycast-multicast/`](anycast-multicast/README.md) | Anycast + PIM-SM multicast (Containerlab/Arista cEOS) | Scaffolded, not yet executed |
+| [`docs/work2/`](docs/work2/README.md) | Assignment brief #2 | — |
+| [`docs/report2/`](docs/report2/README.md) | Written report #2 (LaTeX) | Scaffolded |
 
 Each folder has its own `README.md`, and most have `README-nixos.md` + `shell.nix`.
 
@@ -54,3 +67,5 @@ Each folder has its own `README.md`, and most have `README-nixos.md` + `shell.ni
 2. **Kubernetes chapter** — `cd kuber && ./cluster.sh start` then `./run-lab.sh`.
 3. **Service Mesh chapter** — `cd servicemesh && ./cluster.sh start` then `./run-lab.sh`
    (requires the Kubernetes chapter's cluster to already be up).
+4. **Anycast & Multicast chapter (work2)** — `cd anycast-multicast && ./apply-config.sh` to
+   pick a stage (requires the Arista cEOS image imported first, see its `README.md`).

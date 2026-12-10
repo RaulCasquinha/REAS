@@ -1,0 +1,30 @@
+# Topology from docs/work2/anycast_multicast_instructions.md (Figure 2), with
+# the "Lab Network" link dropped — see anycast.clab.yml's header comment for why.
+
+name: multicast-intra
+
+topology:
+  kinds:
+    linux:
+      image: wbitt/network-multitool:extra
+    ceos:
+      image: ceos
+
+  nodes:
+    r1:
+      kind: ceos
+    r2:
+      kind: ceos
+    r3:
+      kind: ceos
+    client:
+      kind: linux
+    source:
+      kind: linux
+
+  links:
+    - endpoints: ["r1:eth1", "r2:eth1"]
+    - endpoints: ["r1:eth2", "client:eth1"]
+    - endpoints: ["r1:eth3", "r3:eth1"]
+    - endpoints: ["r2:eth2", "source:eth1"]
+    - endpoints: ["r2:eth3", "r3:eth2"]

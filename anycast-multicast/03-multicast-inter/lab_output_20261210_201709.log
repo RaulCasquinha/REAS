@@ -1,0 +1,363 @@
+=== REAS Multicast Inter-Domain Lab (03-multicast-inter) ===
+Date: qui 10 dez 2026 20:17:09 WET
+
+
+[0;32m═══ 1 · DEPLOY TOPOLOGY ═══[0m
+
+$ sudo /nix/store/garibikxbiggkkzplskpkyy4k20ngznw-containerlab-0.71.0/bin/containerlab deploy -t multicast-inter.clab.yml
+20:17:09 INFO Containerlab started version=0.71.0
+20:17:09 INFO Parsing & checking topology file=multicast-inter.clab.yml
+20:17:09 WARN Unable to init module loader: stat /lib/modules/6.18.60/modules.dep: no such file or directory. Skipping...
+20:17:09 INFO Creating lab directory path=/home/raulc/Projects/ISEL/Mest_Ano2_Sem1/REAS/anycast-multicast/03-multicast-inter/clab-multicast-inter
+20:17:09 INFO Creating container name=source
+20:17:09 INFO Creating container name=client
+20:17:09 INFO Creating container name=client2
+20:17:09 INFO Creating container name=source2
+20:17:09 INFO Creating container name=r3
+20:17:09 INFO Creating container name=r1
+20:17:09 INFO Creating container name=r4
+20:17:09 INFO Creating container name=r6
+20:17:09 INFO Created link: r4:eth1 ▪┄┄▪ r6:eth1
+20:17:09 INFO Running postdeploy actions for Arista cEOS 'r6' node
+20:17:09 INFO Running postdeploy actions for Arista cEOS 'r4' node
+20:17:09 INFO Created link: r1:eth2 ▪┄┄▪ client:eth1
+20:17:09 INFO Running postdeploy actions for Arista cEOS 'r1' node
+20:17:09 INFO Created link: r4:eth2 ▪┄┄▪ client2:eth1
+20:17:09 INFO Created link: r1:eth1 ▪┄┄▪ r3:eth1
+20:17:09 INFO Created link: r6:eth2 ▪┄┄▪ source2:eth1
+20:17:09 INFO Created link: r3:eth2 ▪┄┄▪ source:eth1
+20:17:09 INFO Created link: r3:eth4 ▪┄┄▪ r6:eth4
+20:17:09 INFO Running postdeploy actions for Arista cEOS 'r3' node
+20:17:40 INFO Adding host entries path=/etc/hosts
+20:17:40 ERRO failed to create hosts file: open /etc/hosts: read-only file system
+20:17:40 INFO Adding SSH config for nodes path=/etc/ssh/ssh_config.d/clab-multicast-inter.conf
+🎉 A newer containerlab version (0.83.0) is available!
+Release notes: https://containerlab.dev/rn/0.83/
+Run 'sudo clab version upgrade' or see https://containerlab.dev/install/ for installation options.
+[1m╭[0m[1m──────────────────────────────[0m[1m┬[0m[1m───────────────────────────────[0m[1m┬[0m[1m───────────[0m[1m┬[0m[1m───────────────────[0m[1m╮[0m
+[1m│[0m[1m             Name             [0m[1m│[0m[1m           Kind/Image          [0m[1m│[0m[1m   State   [0m[1m│[0m[1m   IPv4/6 Address  [0m[1m│[0m
+[1m├[0m[1m──────────────────────────────[0m[1m┼[0m[1m───────────────────────────────[0m[1m┼[0m[1m───────────[0m[1m┼[0m[1m───────────────────[0m[1m┤[0m
+│ clab-multicast-inter-client  │ linux                         │ running   │ 172.20.20.2       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::2 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-client2 │ linux                         │ running   │ 172.20.20.7       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::7 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r1      │ ceos                          │ running   │ 172.20.20.5       │
+│                              │ ceos                          │           │ 3fff:172:20:20::5 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r3      │ ceos                          │ running   │ 172.20.20.9       │
+│                              │ ceos                          │           │ 3fff:172:20:20::9 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r4      │ ceos                          │ running   │ 172.20.20.4       │
+│                              │ ceos                          │           │ 3fff:172:20:20::4 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r6      │ ceos                          │ running   │ 172.20.20.3       │
+│                              │ ceos                          │           │ 3fff:172:20:20::3 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-source  │ linux                         │ running   │ 172.20.20.6       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::6 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-source2 │ linux                         │ running   │ 172.20.20.8       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::8 │
+╰──────────────────────────────┴───────────────────────────────┴───────────┴───────────────────╯
+
+$ sudo /nix/store/garibikxbiggkkzplskpkyy4k20ngznw-containerlab-0.71.0/bin/containerlab inspect -t multicast-inter.clab.yml
+20:17:41 INFO Parsing & checking topology file=multicast-inter.clab.yml
+[1m╭[0m[1m──────────────────────────────[0m[1m┬[0m[1m───────────────────────────────[0m[1m┬[0m[1m───────────[0m[1m┬[0m[1m───────────────────[0m[1m╮[0m
+[1m│[0m[1m             Name             [0m[1m│[0m[1m           Kind/Image          [0m[1m│[0m[1m   State   [0m[1m│[0m[1m   IPv4/6 Address  [0m[1m│[0m
+[1m├[0m[1m──────────────────────────────[0m[1m┼[0m[1m───────────────────────────────[0m[1m┼[0m[1m───────────[0m[1m┼[0m[1m───────────────────[0m[1m┤[0m
+│ clab-multicast-inter-client  │ linux                         │ running   │ 172.20.20.2       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::2 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-client2 │ linux                         │ running   │ 172.20.20.7       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::7 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r1      │ ceos                          │ running   │ 172.20.20.5       │
+│                              │ ceos                          │           │ 3fff:172:20:20::5 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r3      │ ceos                          │ running   │ 172.20.20.9       │
+│                              │ ceos                          │           │ 3fff:172:20:20::9 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r4      │ ceos                          │ running   │ 172.20.20.4       │
+│                              │ ceos                          │           │ 3fff:172:20:20::4 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-r6      │ ceos                          │ running   │ 172.20.20.3       │
+│                              │ ceos                          │           │ 3fff:172:20:20::3 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-source  │ linux                         │ running   │ 172.20.20.6       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::6 │
+├──────────────────────────────┼───────────────────────────────┼───────────┼───────────────────┤
+│ clab-multicast-inter-source2 │ linux                         │ running   │ 172.20.20.8       │
+│                              │ wbitt/network-multitool:extra │ (healthy) │ 3fff:172:20:20::8 │
+╰──────────────────────────────┴───────────────────────────────┴───────────┴───────────────────╯
+
+[0;32m═══ 2 · PUSH DEVICE CONFIGURATION ═══[0m
+
+$ docker exec clab-multicast-inter-r1 Cli -p 15 -c "$(cat configs/r1.txt)"
+
+> hostname r1
+
+! Timed out waiting for the hostname to be set. The prompt may not be updated
+immediately. Check that the SuperServer agent is running, and if the problem
+does not resolve itself soon, contact customer support. at line 5
+
+>    ip address 172.16.13.1/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 16
+Copy completed successfully.
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c "$(cat configs/r3.txt)"
+
+>    ip address 172.16.13.3/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 20
+
+>    ip address 192.168.2.254/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 25
+
+>    ip address 172.16.99.1/30
+
+! IP configuration will be ignored while interface Ethernet4 is not a routed port. at line 30
+Copy completed successfully.
+
+$ docker exec clab-multicast-inter-r4 Cli -p 15 -c "$(cat configs/r4.txt)"
+
+>    ip address 172.17.13.1/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 16
+
+>    ip address 192.168.21.254/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 21
+Copy completed successfully.
+
+$ docker exec clab-multicast-inter-r6 Cli -p 15 -c "$(cat configs/r6.txt)"
+
+> hostname r6
+
+! Timed out waiting for the hostname to be set. The prompt may not be updated
+immediately. Check that the SuperServer agent is running, and if the problem
+does not resolve itself soon, contact customer support. at line 6
+
+>    ip address 172.17.13.3/24
+
+! IP configuration will be ignored while interface Ethernet1 is not a routed port. at line 17
+
+>    ip address 192.168.22.254/24
+
+! IP configuration will be ignored while interface Ethernet2 is not a routed port. at line 22
+
+>    ip address 172.16.99.2/30
+
+! IP configuration will be ignored while interface Ethernet4 is not a routed port. at line 27
+Copy completed successfully.
+
+$ docker exec clab-multicast-inter-client ip addr add 192.168.1.10/24 dev eth1
+
+$ docker exec clab-multicast-inter-client ip route add 224.0.0.0/4 dev eth1
+
+$ docker exec clab-multicast-inter-source ip addr add 192.168.2.10/24 dev eth1
+
+$ docker exec clab-multicast-inter-source ip route add 224.0.0.0/4 dev eth1
+
+$ docker exec clab-multicast-inter-client2 ip addr add 192.168.21.10/24 dev eth1
+
+$ docker exec clab-multicast-inter-client2 ip route add 224.0.0.0/4 dev eth1
+
+$ docker exec clab-multicast-inter-source2 ip addr add 192.168.22.10/24 dev eth1
+
+$ docker exec clab-multicast-inter-source2 ip route add 224.0.0.0/4 dev eth1
+
+[0;32m═══ 3 · VERIFY OSPF / EBGP / MSDP SESSIONS ═══[0m
+
+$ docker exec clab-multicast-inter-r1 Cli -p 15 -c 'show ip ospf neighbor'
+Neighbor ID     Instance VRF      Pri State                  Dead Time   Address         Interface
+172.16.0.3      1        default  0   FULL                   00:00:36    172.16.13.3     Ethernet1
+
+$ docker exec clab-multicast-inter-r4 Cli -p 15 -c 'show ip ospf neighbor'
+Neighbor ID     Instance VRF      Pri State                  Dead Time   Address         Interface
+172.17.0.3      1        default  0   FULL                   00:00:37    172.17.13.3     Ethernet1
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip bgp summary'
+BGP summary information for VRF default
+Router identifier 172.16.0.3, local AS number 65001
+Neighbor Status Codes: m - Under maintenance
+  Neighbor    V AS           MsgRcvd   MsgSent  InQ OutQ  Up/Down State   PfxRcd PfxAcc PfxAdv
+  172.16.99.2 4 65002              7         7    0    0 00:00:37 Estab   3      3      3
+
+$ docker exec clab-multicast-inter-r6 Cli -p 15 -c 'show ip bgp summary'
+BGP summary information for VRF default
+Router identifier 172.17.0.3, local AS number 65002
+Neighbor Status Codes: m - Under maintenance
+  Neighbor    V AS           MsgRcvd   MsgSent  InQ OutQ  Up/Down State   PfxRcd PfxAcc PfxAdv
+  172.16.99.1 4 65001              7         7    0    0 00:00:37 Estab   3      3      3
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip msdp peer'
+MSDP Peer 172.17.0.3
+Connection status:
+   State: Up
+   Session Time: 0:00:36 ago 
+   Resets: 0
+   Connection Source: Loopback0 ( 172.16.0.3 )
+
+MSDP Peer 172.16.0.1
+Connection status:
+   State: Up
+   Session Time: 0:00:28 ago 
+   Resets: 0
+   Connection Source: Loopback0 ( 172.16.0.3 )
+
+
+$ docker exec clab-multicast-inter-r6 Cli -p 15 -c 'show ip msdp peer'
+MSDP Peer 172.16.0.3
+Connection status:
+   State: Up
+   Session Time: 0:00:36 ago 
+   Resets: 0
+   Connection Source: Loopback0 ( 172.17.0.3 )
+
+MSDP Peer 172.17.0.1
+Connection status:
+   State: Up
+   Session Time: 0:00:16 ago 
+   Resets: 0
+   Connection Source: Loopback0 ( 172.17.0.3 )
+
+
+[0;32m═══ 4 · INSTALL IPERF2 ON SOURCE/CLIENT2 ═══[0m
+
+$ docker exec clab-multicast-inter-source apk add iperf
+(1/1) Installing iperf (2.2.1-r0)
+Executing busybox-1.37.0-r31.trigger
+OK: 319.3 MiB in 164 packages
+
+$ docker cp clab-multicast-inter-source:/usr/bin/iperf /tmp/iperf-multicast-inter
+
+$ docker cp /tmp/iperf-multicast-inter clab-multicast-inter-client2:/usr/bin/iperf
+
+$ docker exec clab-multicast-inter-client2 chmod +x /usr/bin/iperf
+
+[0;32m═══ 5 · START CROSS-DOMAIN MULTICAST STREAM ═══[0m
+
+$ docker exec -d clab-multicast-inter-client2 iperf -s -u -B 239.2.2.2 -i 1
+
+$ docker exec -d clab-multicast-inter-source iperf -c 239.2.2.2 -u -T 32 -t 120 -i 1
+
+[0;32m═══ 6 · VERIFY CROSS-DOMAIN STATE ═══[0m
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip msdp sa-cache'
+MSDP Source Active Cache
+
+
+$ docker exec clab-multicast-inter-r6 Cli -p 15 -c 'show ip msdp sa-cache'
+MSDP Source Active Cache
+(192.168.2.10, 239.2.2.2), RP 172.16.100.1, heard from 172.16.0.3
+
+
+$ docker exec clab-multicast-inter-r1 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.2.2.2
+  192.168.2.10, 0:00:30, flags: MPE
+    Incoming interface: Null
+
+$ docker exec clab-multicast-inter-r4 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.2.2.2
+  0.0.0.0, 0:00:32, RP 172.17.100.1, flags: WL
+    Incoming interface: Register
+    Outgoing interface list:
+      Ethernet2
+  192.168.2.10, 0:00:30, flags: JMPEH
+    Incoming interface: Register
+    Outgoing interface list:
+      Ethernet2
+
+$ docker exec clab-multicast-inter-r4 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'
+RP 172.17.100.1
+  PIM v2 Hash Values:
+  RP: 172.17.100.1
+    Uptime: 0:01:18, Expires: never, Priority: 0, HashMaskLen: 30, HashMaskValue: 411184657, Override: False
+Hash Algorithm: Default 
+
+[0;32m═══ 7 · RP FAILOVER TEST — DOMAIN 1 ═══[0m
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'
+RP 172.16.100.1
+  PIM v2 Hash Values:
+  RP: 172.16.100.1
+    Uptime: 0:01:19, Expires: never, Priority: 0, HashMaskLen: 30, HashMaskValue: 1726950929, Override: False
+Hash Algorithm: Default 
+
+$ docker exec clab-multicast-inter-r1 Cli -p 15 -c 'configure terminal
+interface Loopback1
+shutdown'
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'
+RP 172.16.100.1
+  PIM v2 Hash Values:
+  RP: 172.16.100.1
+    Uptime: 0:01:29, Expires: never, Priority: 0, HashMaskLen: 30, HashMaskValue: 1726950929, Override: False
+Hash Algorithm: Default 
+
+$ docker exec clab-multicast-inter-r3 Cli -p 15 -c 'show ip mroute'
+PIM Bidirectional Mode Multicast Routing Table
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+PIM Sparse Mode Multicast Routing Table
+Flags: E - Entry forwarding on the RPT, J - Joining to the SPT
+    R - RPT bit is set, S - SPT bit is set, L - Source is attached
+    W - Wildcard entry, X - External component interest
+    I - SG Include Join alert rcvd, P - Programmable in hardware
+    H - Joining SPT due to policy, D - Joining SPT due to protocol
+    Z - Entry marked for deletion, C - Learned from a DR via a register
+    A - Learned via Anycast RP Router, M - Learned via MSDP
+    N - May notify MSDP, K - Keepalive timer not running
+    T - Switching Incoming Interface, B - Learned via Border Router
+    V - Source is reachable via Evpn Tenant Domain
+    F - Learned via MVPN
+RPF route: U - From unicast routing table
+           M - From multicast routing table
+239.2.2.2
+  192.168.2.10, 0:00:40, flags: SLNP
+    Incoming interface: Ethernet2
+    RPF route: [U] 192.168.2.0/24 [0/0]
+
+$ docker exec clab-multicast-inter-r1 Cli -p 15 -c 'configure terminal
+interface Loopback1
+no shutdown'
+
+[0;32m═══ DONE ═══[0m

@@ -1,0 +1,57 @@
+# Two mirrored PIM-SM domains joined via an r3<->r6 inter-domain link
+# (eBGP, see configs/). Trimmed from the original 6-router design (r1-r6) to
+# 4 routers (r1,r3 domain1 / r4,r6 domain2): this host measured ~1.9 GB RAM
+# per cEOS node (see anycast-multicast/README.md's smoke-test note), so 6
+# concurrent cEOS nodes risked exceeding available RAM. Dropping the
+# redundant transit routers (r2/r5) keeps the Anycast-RP/MSDP/eBGP mechanics
+# intact (still 2 candidate RPs per domain) while fitting comfortably.
+# client/source/client2/source2 move to directly-attached LANs off r1/r4
+# instead. The "Lab Network" link is also dropped — see anycast.clab.yml's
+# header comment for why.
+
+name: multicast-inter
+
+topology:
+  kinds:
+    linux:
+      image: wbitt/network-multitool:extra
+    ceos:
+      image: ceos
+
+  nodes:
+    # Domain 1 (AS 65001)
+    r1:
+      kind: ceos
+    r3:
+      kind: ceos
+    client:
+      kind: linux
+    source:
+      kind: linux
+
+    # Domain 2 (AS 65002)
+    r4:
+      kind: ceos
+    r6:
+      kind: ceos
+    client2:
+      kind: linux
+    source2:
+      kind: linux
+
+  links:
+    # Domain 1 — source attaches to r3 (not r1) so the source's DR is never
+    # the same router as the currently-active anycast RP: when DR==RP the
+    # PIM Register is purely local and this cEOS build never triggers its
+    # MSDP SA-origination hook (confirmed; see multicast-inter.tex).
+    - endpoints: ["r1:eth1", "r3:eth1"]
+    - endpoints: ["r1:eth2", "client:eth1"]
+    - endpoints: ["r3:eth2", "source:eth1"]
+
+    # Domain 2 — same reasoning, source2 attaches to r6 (not r4).
+    - endpoints: ["r4:eth1", "r6:eth1"]
+    - endpoints: ["r4:eth2", "client2:eth1"]
+    - endpoints: ["r6:eth2", "source2:eth1"]
+
+    # Inter-domain backbone (eBGP, MSDP)
+    - endpoints: ["r3:eth4", "r6:eth4"]

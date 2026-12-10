@@ -1,0 +1,27 @@
+! Router 2 — lo0: 172.16.0.2/32
+! eth1 -> r1 (backbone), eth2 -> dns2 (ISP#2)
+configure terminal
+hostname r2
+!
+interface Loopback0
+   ip address 172.16.0.2/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.12.2/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.102.254/24
+   ip ospf network point-to-point
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.2
+   network 172.16.0.2/32 area 0.0.0.0
+   network 172.16.12.0/24 area 0.0.0.0
+   network 192.168.102.0/24 area 0.0.0.0
+end
+write memory

@@ -1,0 +1,93 @@
+! Domain 1 — Router 3 — lo0: 172.16.0.3/32
+! eth1 -> r1 (intra-domain), eth2 -> source, eth4 -> r6 (inter-domain, eBGP+MSDP)
+! Candidate Anycast RP (shares Loopback1 with r1). Also domain 1's eBGP + MSDP border router.
+! The multicast source attaches HERE, not to r1: when the source's DR is the
+! same router as the currently-active anycast RP, the PIM Register is purely
+! local and this cEOS build never triggers its MSDP SA-origination hook
+! (confirmed experimentally; see docs/report2/.../multicast-inter.tex).
+configure terminal
+hostname r3
+!
+interface Loopback0
+   ip address 172.16.0.3/32
+!
+interface Loopback1
+! same anycast address as r1
+   ip address 172.16.100.1/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.13.3/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.2.254/24
+!
+interface Ethernet4
+! inter-domain link to r6
+   no switchport
+   ip address 172.16.99.1/30
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.3
+   network 172.16.0.3/32 area 0.0.0.0
+   network 172.16.100.1/32 area 0.0.0.0
+   network 172.16.13.0/24 area 0.0.0.0
+   network 192.168.2.0/24 area 0.0.0.0
+   ! Ethernet4 (inter-domain) is NOT in OSPF — it's eBGP to a different domain/AS
+!
+router multicast
+   ipv4
+      routing
+! "software-forwarding sfe" omitted — confirmed a retired no-op on this cEOS
+! build (4.37.0F); see r1.txt's note.
+!
+router pim sparse-mode
+! accept (*,G)/(S,G) state for RPs outside this domain's own rp-address
+! (needed for the MSDP-learned domain-2 side of things)
+   ipv4
+      rp address 172.16.100.1
+      rp allow
+!
+router msdp
+! intra-domain mesh with r1
+   peer 172.16.0.1
+      local-interface Loopback0
+! inter-domain peering with domain 2's border RP (r6)
+   peer 172.17.0.3
+      local-interface Loopback0
+!
+router bgp 65001
+   router-id 172.16.0.3
+   neighbor 172.16.99.2 remote-as 65002
+   address-family ipv4
+      neighbor 172.16.99.2 activate
+      network 172.16.0.3/32
+      network 172.16.100.1/32
+! Also advertise the source's own LAN subnet — MSDP tells the remote domain
+! a source is active, but the remote domain's PIM-SM join back toward that
+! source still needs an actual unicast RPF route to it, not just to our
+! loopbacks. (Did not fully resolve this build's remaining RPF gap — see
+! multicast-inter.tex.)
+      network 192.168.2.0/24
+   address-family ipv4 multicast
+      neighbor 172.16.99.2 activate
+      network 192.168.2.0/24
+!
+interface Ethernet1
+   pim ipv4 sparse-mode
+!
+interface Ethernet4
+! PIM also enabled on the inter-domain link itself, so PIM joins can
+! propagate across it toward the remote source.
+   pim ipv4 sparse-mode
+!
+interface Ethernet2
+! ip igmp required even though it faces the source — see 02-multicast-intra/configs/r2.txt's note
+   pim ipv4 sparse-mode
+   ip igmp
+end
+write memory

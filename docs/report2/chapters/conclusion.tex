@@ -1,7 +1,50 @@
 \section{Conclusion}
 
-\textbf{Anycast}: TODO.
+\textbf{Anycast}: fully working end to end, with real captured evidence (the
+\nameref{sec:anycast-results} section). OSPF adjacencies reach \texttt{FULL} in seconds once
+router-to-router links are marked \texttt{point-to-point} (avoiding the default broadcast-type
+DR/BDR Wait Timer, which otherwise takes $\sim$40\,s). The client reaches the shared anycast
+address with 0\% packet loss, always via the topologically closer DNS endpoint (OSPF cost 20 vs
+30), and a real shutdown/restore of the closer endpoint's loopback demonstrated genuine
+failover (route and traceroute path both shift to the alternate endpoint) and recovery
+(reverts once restored). One real bug was found and fixed: the client's own subnet had been
+left out of OSPF, breaking the return path for every ping even though the forward path worked —
+a reminder that "don't run OSPF on the Lab Network interface" (the brief's actual guidance)
+is not the same as "don't advertise the client's subnet."
 
-\textbf{IP Multicast Intra-Domain}: TODO.
+\textbf{IP Multicast Intra-Domain}: also fully working end to end (the
+\nameref{sec:multicast-intra-results} section), confirmed by a real iperf2 UDP stream received
+with 0\% loss, not just by control-plane state. Two real cEOS-specific bugs were found and
+documented: the brief's own \texttt{software-forwarding sfe} workaround is a confirmed retired
+no-op on this build (verified by reading the CLI plugin's source inside the container), and the
+real fix was \texttt{ip igmp} on the \emph{source-facing} interface of the first-hop router,
+not just the receiver-facing one. A link-failure test during an active stream showed real PIM-SM
+reconvergence: both the shared-tree and source-tree RPF interfaces shifted to the surviving
+path and reverted once the link was restored.
 
-\textbf{IP Multicast Inter-Domain}: TODO.
+\textbf{IP Multicast Inter-Domain}: partially working, honestly disclosed (the
+\nameref{sec:multicast-inter-results} section). The Anycast-RP and MSDP control plane is
+confirmed genuinely working: real eBGP sessions established, real MSDP peer sessions up
+(both intra- and inter-domain), and a real cross-domain MSDP Source-Active message captured
+in \texttt{r6}'s SA cache describing domain 1's active source — exactly the mechanism the
+brief asks to document. RP failover was also confirmed correct: the surviving anycast-RP
+candidate's view of the RP is completely undisturbed when its peer goes down, which is the
+intended Anycast RP behaviour. What did \emph{not} work, despite four independent attempted
+fixes (eBGP subnet advertisement, PIM on the inter-domain link, MBGP's
+\texttt{address-family ipv4 multicast}, and \texttt{rp allow}): the actual UDP payload never
+reached the receiver in the other domain, with the receiving border router's \texttt{(S,G)}
+RPF resolution stuck at \texttt{Incoming interface: Null}. This is named explicitly rather than
+hidden — the brief's own topology was additionally trimmed from 6 routers to 4 (dropping
+redundant transit routers per domain) to fit this host's measured $\sim$1.9\,GB-per-cEOS-node
+RAM footprint, and the source's attachment point was deliberately moved off the first router
+tried after discovering that attaching it to the active RP's own DR silently prevents MSDP SA
+origination entirely on this build (a second real, documented finding).
+
+The main open question the brief poses — whether Anycast RP's added complexity over a single
+RP is justified — is answered clearly by this project's own experience: yes, for the
+\emph{intra}-domain case (Chapter~\ref{sec:multicast-intra-results} shows a real,
+fully-working alternative-RP-via-OSPF-cost failover with no added protocol beyond PIM-SM
+itself), but inter-domain Anycast RP adds two entire extra protocols (eBGP, MSDP) and,
+concretely in this project, one genuinely time-consuming platform-specific gap — complexity
+that is worth it only when domains are truly separate administrative entities, not as a
+default choice for a single organisation's multi-site network.

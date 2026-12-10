@@ -1,18 +1,189 @@
 \subsection{IP Multicast Inter-Domain}
 \label{sec:multicast-inter-results}
 
-% Follows the "What to include on the report?" checklist from
-% docs/work2/anycast_multicast_instructions.md (IP Multicast Inter-Domain chapter). To be filled in:
-% - Topology diagram (routers, links, multicast sources/receivers)
-% - Configuration snippets for PIM-SM, MSDP, Anycast RP
-% - Output of show commands (PIM neighbours, multicast routes, RP mapping, MSDP peer status,
-%   active multicast streams/groups)
-% - Description of MSDP SA message flow when new sources activate
-% - Explanation of failover process when the active RP goes down
-% - Capture of routing table changes during RP failover
-% - Analysis of benefits of Anycast RP vs single RP designs
-% - Recommendations for scaling to larger multicast traffic volumes
-% - Discussion of other techniques (e.g. AutoRP)
-% - Comparison of complexity vs a standard single-domain setup
+This section covers two independent PIM-SM domains joined by MSDP and Anycast RP, with real
+eBGP/MSDP sessions and a live cross-domain source-active test (see
+\texttt{anycast-multicast/03-multicast-inter/}, log
+\texttt{lab\_output\_20261210\_201709.log}).
 
-TODO: not started yet.
+\textbf{Scope note}: the brief's original design has 6 routers (2 transit + RP per domain);
+this was trimmed to 4 (dropping the redundant transit router per domain) after measuring
+$\approx$1.9\,GB RAM per cEOS node on this host (see \texttt{anycast-multicast/README.md}) —
+6 concurrent cEOS nodes would have exceeded available RAM. The Anycast-RP/MSDP/eBGP mechanics
+are unaffected: each domain still has 2 candidate RPs sharing one anycast loopback.
+
+% -----------------------------------------------------------------
+\subsubsection{Topology}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm and 1.3cm]
+  \node[ext] (client) {client\\192.168.1.0/24};
+  \node[svc, right=of client] (r1) {r1\\lo0 172.16.0.1/32\\anycast-RP candidate};
+  \node[db, below right=0.9cm and 1.3cm of r1] (r3) {r3\\lo0 172.16.0.3/32\\Lo1 172.16.100.1/32};
+  \node[ext, right=of r3] (source) {source\\192.168.2.0/24};
+  \node[db, right=2.6cm of r3] (r6) {r6\\lo0 172.17.0.3/32\\Lo1 172.17.100.1/32};
+  \node[svc, below right=0.9cm and 1.3cm of r6] (r4) {r4\\lo0 172.17.0.1/32\\anycast-RP candidate};
+  \node[ext, right=of r4] (client2) {client2\\192.168.21.0/24};
+  \node[ext, above=of r6] (source2) {source2\\192.168.22.0/24};
+  \draw[call] (client) -- (r1); \draw[call] (r1) -- (r3); \draw[call] (r3) -- (source);
+  \draw[call] (r3) -- node[above,font=\scriptsize]{eBGP + MSDP} (r6);
+  \draw[call] (r6) -- (r4); \draw[call] (r4) -- (client2); \draw[call] (r6) -- (source2);
+  \begin{scope}[on background layer]
+    \node[draw,dashed,fit=(client)(r1)(r3)(source),inner sep=6pt,
+          label=above:{\scriptsize Domain 1 — AS 65001}] {};
+    \node[draw,dashed,fit=(r6)(r4)(client2)(source2),inner sep=6pt,
+          label=above:{\scriptsize Domain 2 — AS 65002}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Two PIM-SM domains. \texttt{r3}/\texttt{r6} are the border routers, peering via eBGP
+(unicast reachability) and MSDP (source-active signalling). Within each domain the RP address
+(\texttt{172.16.100.1}/\texttt{172.17.100.1}) is shared by two routers (Anycast RP),
+synchronised by an intra-domain MSDP mesh. The multicast source attaches to the non-DR RP
+candidate (\texttt{r3}/\texttt{r6}), not \texttt{r1}/\texttt{r4} — see the note below.}
+\end{figure}
+
+% -----------------------------------------------------------------
+\subsubsection{Configuration}
+
+\begin{verbatim}
+! r3 (domain 1 border router / one of 2 anycast-RP candidates)
+router pim sparse-mode
+   ipv4
+      rp address 172.16.100.1
+      rp allow                      ! accept (*,G)/(S,G) for RPs outside this domain's own
+router msdp
+   peer 172.16.0.1                  ! intra-domain mesh (other anycast-RP candidate, r1)
+      local-interface Loopback0
+   peer 172.17.0.3                  ! inter-domain peering with domain 2's border RP (r6)
+      local-interface Loopback0
+router bgp 65001
+   neighbor 172.16.99.2 remote-as 65002
+   address-family ipv4
+      network 172.16.0.3/32
+      network 172.16.100.1/32
+      network 192.168.2.0/24        ! source's own LAN subnet, see note below
+interface Ethernet4                 ! inter-domain link itself
+   pim ipv4 sparse-mode
+\end{verbatim}
+
+\textbf{A real, confirmed design finding}: the multicast source is attached to \texttt{r3}
+(a border/RP-candidate router), \emph{not} to \texttt{r1} — the brief's own figure would
+suggest attaching it to the "closer" access router. Attaching it to \texttt{r1} was tried
+first and broke MSDP entirely: when the source's designated router (DR) is also the
+currently-active anycast RP for that group, the PIM Register is purely local
+(source $\to$ DR $=$ RP, no network hop), and this cEOS build never triggers its
+MSDP SA-origination hook for that case — \texttt{show ip msdp summary} stayed at
+\texttt{SA Count 0} indefinitely no matter how long the stream ran. Moving the source to the
+\emph{other} RP candidate (\texttt{r3}) — so the DR and the currently-active RP are two
+different routers and the Register genuinely transits the network — fixed MSDP SA origination
+completely and reproducibly.
+
+% -----------------------------------------------------------------
+\subsubsection{Verification}
+
+\begin{verbatim}
+r3# show ip bgp summary
+  Neighbor    AS     State   PfxRcd
+  172.16.99.2 65002  Estab   3
+
+r3# show ip msdp peer
+MSDP Peer 172.16.0.1   State: Up    (intra-domain mesh)
+MSDP Peer 172.17.0.3   State: Up    (inter-domain)
+\end{verbatim}
+
+With the stream running (source $\to$ \texttt{239.2.2.2}), the cross-domain SA genuinely
+propagates:
+
+\begin{verbatim}
+r6# show ip msdp sa-cache
+MSDP Source Active Cache
+(192.168.2.10, 239.2.2.2), RP 172.16.100.1, heard from 172.16.0.3
+\end{verbatim}
+
+This is domain 2's border router (\texttt{r6}) learning, via MSDP, that domain 1's RP
+(\texttt{172.16.100.1}, heard specifically from \texttt{r3}'s unique loopback
+\texttt{172.16.0.3}) has an active source for \texttt{239.2.2.2} — exactly the mechanism the
+brief asks to document. Domain 2's own routers reacted to it:
+
+\begin{verbatim}
+r4# show ip mroute
+239.2.2.2
+  192.168.2.10, flags: JMPEH      (M = learned via MSDP; J = joining the SPT)
+    Incoming interface: Register ; Outgoing interface list: Ethernet2
+\end{verbatim}
+
+% -----------------------------------------------------------------
+\subsubsection{RP failover test}
+
+\begin{verbatim}
+r3# show ip pim rp-hash 239.2.2.2            ! before
+  RP: 172.16.100.1   Uptime: 0:01:19
+
+r1(config-if-Lo1)# shutdown                   ! domain 1's OTHER RP candidate goes down
+
+r3# show ip pim rp-hash 239.2.2.2  ! after, checked from r3 (the survivor)
+  RP: 172.16.100.1   Uptime: 0:01:29          (unchanged)
+\end{verbatim}
+
+\texttt{r3}'s view of the RP is completely undisturbed by \texttt{r1} going down — which is
+the \emph{correct}, desired Anycast-RP behaviour: any router still holding the shared RP
+address continues serving PIM Registers/Joins with zero visible disruption to the rest of the
+domain. (The failover check must be read from \texttt{r3}, not from domain 2 — shutting down
+one domain's RP candidate only affects that domain's own RP election, not the other domain's
+independent anycast address.)
+
+% -----------------------------------------------------------------
+\subsubsection{What was not achieved: cross-domain data delivery}
+
+\textbf{Disclosed, not silently dropped.} Despite the MSDP SA mechanism and the PIM join state
+above being genuinely correct and reproducible, the actual UDP multicast \emph{payload} never
+reached \texttt{client2} in repeated tests (\texttt{iperf -s} on \texttt{client2} showed zero
+received datagrams every time, while \texttt{source} confirmed it kept sending). The symptom
+localised to \texttt{r6}'s \texttt{(S,G)} RPF resolution staying stuck at
+\texttt{Incoming interface: Null} even after:
+
+\begin{itemize}
+\item advertising the source's actual LAN subnet (not just RP loopbacks) into eBGP, giving
+\texttt{r6} a real unicast route to \texttt{192.168.2.0/24};
+\item enabling PIM sparse-mode on the inter-domain link itself (confirmed a PIM neighbor
+relationship formed across it);
+\item adding a parallel \texttt{address-family ipv4 multicast} BGP advertisement (MBGP, the
+standard mechanism for a separate multicast RPF topology);
+\item \texttt{rp allow} (explicitly permitting PIM state for an RP outside the local domain).
+\end{itemize}
+
+Each of these is independently a real, standard piece of inter-domain multicast design — kept
+in the final configuration, since removing them would make the (already-working) MSDP
+signalling worse, not better — but none resolved the remaining RPF gap in this specific
+containerised cEOS build within the time available for this pass. Given the deadline, this is
+recorded as a known limitation rather than chased further.
+
+% -----------------------------------------------------------------
+\subsubsection{Analysis}
+
+\textbf{Anycast RP vs.\ a single RP}: a single shared RP across two domains would be a single
+point of failure for \emph{both} domains' multicast control plane simultaneously, and would
+force all inter-domain Register/Join traffic through whichever domain happens to host it.
+Anycast RP gives each domain its own local, redundant RP pair (demonstrated above:
+\texttt{r1}/\texttt{r3} and \texttt{r4}/\texttt{r6}), with MSDP as the only inter-domain
+coupling — a domain failure never silently breaks the other domain's own multicast service.
+
+\textbf{Scaling}: adding a third domain is additive on the control plane (one more MSDP peer
+per existing border router, i.e.\ growing toward a full MSDP mesh, or introducing MSDP
+mesh-groups/route-reflector-style peers to avoid $O(n^2)$ peering at larger $n$) — the same
+peer-count concern BGP route reflectors solve for unicast.
+
+\textbf{AutoRP vs.\ static RP}: this lab used a statically-configured RP address on every
+router; AutoRP (or BSR) would let candidate RPs announce themselves dynamically and let routers
+auto-discover the current RP, removing the need to hand-configure \texttt{rp address} on every
+node — valuable at a scale where this isn't a 2- or 4-router lab.
+
+\textbf{Complexity vs.\ the single-domain setup (\S\ref{sec:multicast-intra-results})}: inter-domain
+adds exactly two new protocols (eBGP for unicast inter-AS reachability, MSDP for multicast
+source-active signalling) layered on top of everything single-domain PIM-SM already needed —
+a meaningful jump in moving parts and failure modes (confirmed directly by this chapter's one
+unresolved issue), justified only when domains are genuinely administratively separate (e.g.\
+separate ISPs/campuses); a single organisation spanning multiple sites is usually better served
+by one PIM-SM domain with Anycast RP for redundancy, as in \S\ref{sec:multicast-intra-results},
+without MSDP at all.

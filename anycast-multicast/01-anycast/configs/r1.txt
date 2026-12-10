@@ -1,0 +1,33 @@
+! Router 1 — lo0: 172.16.0.1/32
+! eth1 -> r2 (backbone), eth2 -> client (ISP#3), eth4 -> dns1 (ISP#1)
+! (Lab Network link dropped for local execution — see anycast.clab.yml's header comment)
+configure terminal
+hostname r1
+!
+interface Loopback0
+   ip address 172.16.0.1/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.12.1/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.103.254/24
+!
+interface Ethernet4
+   no switchport
+   ip address 192.168.101.254/24
+   ip ospf network point-to-point
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.1
+   network 172.16.0.1/32 area 0.0.0.0
+   network 172.16.12.0/24 area 0.0.0.0
+   network 192.168.101.0/24 area 0.0.0.0
+   network 192.168.103.0/24 area 0.0.0.0
+end
+write memory

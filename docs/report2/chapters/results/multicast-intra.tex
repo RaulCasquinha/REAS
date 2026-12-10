@@ -1,18 +1,179 @@
 \subsection{IP Multicast Intra-Domain}
 \label{sec:multicast-intra-results}
 
-% Follows the "What to include on the report?" checklist from
-% docs/work2/anycast_multicast_instructions.md (IP Multicast Intra-Domain chapter). To be filled in:
-% - Network diagram of the PIM-SM topology (routers, links, sources, receivers)
-% - Configuration snippets enabling PIM-SM and IGMP on routers and hosts
-% - Output of show commands (PIM neighbours, RP mapping, multicast routing table, joined groups)
-% - Timeline diagram of PIM protocol messaging as sources/receivers come online
-% - Details of PIM state changes on relevant interfaces/routers
-% - Growth of the multicast delivery tree as more sources activate
-% - Performance metrics (latency, throughput, packet loss)
-% - Failover process / routing changes when links or routers fail
-% - Analysis of shared vs source-specific delivery trees
-% - Recommendations for optimization (RP placement, DR priorities, interface throughput)
-% - Discussion of PIM-SSM for one-to-many streaming
+This section covers a single-domain PIM-SM deployment, exercised with a real IGMP join and a
+live UDP multicast stream (iperf2), including a link-failure/reconvergence test (see
+\texttt{anycast-multicast/02-multicast-intra/}, log
+\texttt{lab\_output\_20261210\_195148.log}).
 
-TODO: not started yet.
+% -----------------------------------------------------------------
+\subsubsection{Topology}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm and 1.4cm]
+  \node[ext] (client) {client\\192.168.1.0/24\\(IGMP receiver)};
+  \node[svc, right=of client] (r1) {r1\\lo0: 172.16.0.1/32};
+  \node[svc, right=2.6cm of r1] (r2) {r2\\lo0: 172.16.0.2/32};
+  \node[ext, right=of r2] (source) {source\\192.168.2.0/24};
+  \node[db, below=1.4cm of {$(r1)!0.5!(r2)$}] (r3) {r3 — RP\\lo0: 172.16.0.3/32};
+  \draw[call] (client) -- (r1);
+  \draw[call] (r1) -- node[above,font=\scriptsize]{172.16.12.0/24} (r2);
+  \draw[call] (r2) -- (source);
+  \draw[call] (r1) -- (r3);
+  \draw[call] (r2) -- (r3);
+\end{tikzpicture}
+\caption{PIM-SM topology. \texttt{r3} is the static Rendezvous Point. \texttt{r1} is the
+last-hop router (toward the receiver), \texttt{r2} the first-hop router (toward the source).}
+\end{figure}
+
+% -----------------------------------------------------------------
+\subsubsection{Configuration}
+
+\begin{verbatim}
+router multicast
+   ipv4
+      routing
+router pim sparse-mode
+   ipv4
+      rp address 172.16.0.3
+interface Ethernet2            ! r1, toward client
+   pim ipv4 sparse-mode
+   ip igmp
+interface Ethernet2            ! r2, toward source
+   pim ipv4 sparse-mode
+   ip igmp                     ! required even though it faces the SOURCE, not a receiver
+\end{verbatim}
+
+\textbf{Two real bugs found and fixed during testing:}
+
+\begin{enumerate}
+\item \textbf{The brief's own suggested fix doesn't work on this build.} The brief anticipates
+exactly the symptom we hit — ``If the First Hop Router isn't routing multicast packets, and
+the multicast routing table is empty'' — and suggests \texttt{router multicast / ipv4 /
+software-forwarding sfe}. On this cEOS build (4.37.0F) that command is accepted but is a
+confirmed \textbf{retired no-op}: reading
+\texttt{/usr/lib/python3.9/site-packages/CliPlugin/BessMgrCli.py} inside the container shows
+its handler literally does nothing (\texttt{\# These retired CLI config commands are accepted
+but are no-op; return}). The actual, empirically-found fix was enabling \texttt{ip igmp} on
+\texttt{r2}'s source-facing interface (\texttt{Ethernet2}), not just on the receiver-facing one
+— without it, \texttt{r2} (the first-hop router) never initialised its local multicast
+forwarding state for the directly-attached source at all, even though \texttt{r1}/\texttt{r3}'s
+PIM control-plane state (RP, shared tree) was fully correct.
+\item \textbf{EOS's \texttt{Cli -c "<batch>"} drops config lines with an inline trailing
+\texttt{!} comment.} Several config lines like
+\texttt{pim ipv4 sparse-mode\ \ \ \ ! first-hop router...} were silently missing from
+\texttt{show running-config} after a batch push, non-deterministically — sometimes the
+\texttt{pim} line, sometimes the \texttt{igmp} line, depending on the node. Moving every
+comment to its own standalone \texttt{!} line (EOS's native comment syntax) fixed it completely
+and reproducibly across every subsequent run. This is disclosed here because it directly
+explains why multiple re-runs during debugging showed inconsistent PIM/IGMP state for the
+\emph{same} configuration file.
+\end{enumerate}
+
+% -----------------------------------------------------------------
+\subsubsection{Verification}
+
+\begin{verbatim}
+r1# show ip pim neighbor
+Neighbor Address  Interface  Mode    Transport
+172.16.12.2        Ethernet1  sparse  datagram
+172.16.13.3        Ethernet3  sparse  datagram
+
+r1# show ip igmp interface Ethernet2
+  IGMP on this interface: enabled
+  IGMP querier: 192.168.1.254
+  Multicast groups joined:
+    239.1.1.1
+\end{verbatim}
+
+After starting an iperf2 UDP stream (source $\to$ \texttt{239.1.1.1}, client joined via
+\texttt{iperf -s -u -B 239.1.1.1}), all three routers show real forwarding state:
+
+\begin{verbatim}
+r1# show ip mroute
+239.1.1.1
+  0.0.0.0, flags: W              (*,G shared tree, RP 172.16.0.3)
+    Incoming interface: Ethernet3 ; Outgoing interface list: Ethernet2
+  192.168.2.10, flags: SRP       (S,G source tree, SPT switchover)
+    Incoming interface: Ethernet1 ; Outgoing interface list: Ethernet2
+
+r2# show ip mroute
+239.1.1.1
+  192.168.2.10, flags: SLP       (source directly attached, L = local)
+    Incoming interface: Ethernet2 ; Outgoing interface list: Ethernet1
+
+r3# show ip mroute                 (RP)
+239.1.1.1
+  0.0.0.0, flags: WL
+    Incoming interface: Register ; Outgoing interface list: Ethernet1
+\end{verbatim}
+
+End-to-end delivery was confirmed directly at the application layer, not just the control
+plane:
+
+\begin{verbatim}
+source$ iperf -c 239.1.1.1 -u -T 32 -t 5 -b 1M
+[  1] 0.00-5.01 sec   643 KBytes  1.05 Mbits/sec   Sent 449 datagrams
+
+client$ iperf -s -u -B 239.1.1.1
+[  1] local 239.1.1.1 port 5001 connected with 192.168.2.10 port ...
+[  1] 0.00-5.01 sec   643 KBytes  1.05 Mbits/sec   449/449 (0% loss)
+\end{verbatim}
+
+% -----------------------------------------------------------------
+\subsubsection{Failure and reconvergence test}
+
+The \texttt{r1}$\leftrightarrow$\texttt{r3} link was administratively shut down while the
+stream was running:
+
+\begin{verbatim}
+r1(config)# interface Ethernet3
+r1(config-if-Et3)# shutdown
+
+r1# show ip mroute                                        ! reconverged via r2 instead
+239.1.1.1
+  0.0.0.0, flags: W
+    Incoming interface: Ethernet1                           (was Ethernet3)
+    RPF route: [U] 172.16.0.3/32 [110/30] via 172.16.12.2    (now via r2, cost 30)
+  192.168.2.10, flags: SP
+    Incoming interface: Ethernet1
+    RPF route: [U] 192.168.2.0/24 [110/20] via 172.16.12.2
+
+r1(config-if-Et3)# no shutdown                             ! restored
+r1# show ip mroute
+239.1.1.1
+  0.0.0.0, flags: W
+    Incoming interface: Ethernet3                           (reverted to direct path to RP)
+\end{verbatim}
+
+Both the shared-tree \texttt{(*,G)} and source-tree \texttt{(S,G)} entries re-point their RPF
+interface to the surviving path (via \texttt{r2}) within the test's 10\,s settle window, and
+revert cleanly once the link is restored — real PIM-SM reconvergence, not a cosmetic state
+change.
+
+% -----------------------------------------------------------------
+\subsubsection{Analysis}
+
+\textbf{PIM-SM mechanics observed end to end}: shared-tree join (\texttt{W} flag at \texttt{r1}
+toward the RP), PIM Register encapsulation at the first-hop router (\texttt{r2}, \texttt{L}
+flag — source directly attached), decapsulation at the RP (\texttt{r3}, \texttt{Incoming
+interface: Register}), and SPT switchover to the source-specific tree
+(\texttt{S}/\texttt{R}/\texttt{P} flags at \texttt{r1}) — the full lifecycle the brief asks for.
+
+\textbf{Shared vs.\ source-specific trees}: the shared tree (RP-rooted, \texttt{(*,G)}) is what
+new receivers join immediately with no knowledge of where the source is; the source tree
+(\texttt{(S,G)}, shortest-path) is what \texttt{r1} switches to once traffic starts flowing, to
+avoid the extra RP-relay hop on every packet. We observed both coexisting simultaneously in
+\texttt{r1}'s table, which is the expected steady state for PIM-SM (not PIM-SSM, which has no
+shared tree at all).
+
+\textbf{Optimization recommendations}: place the RP topologically central (equidistant from
+likely sources/receivers) to minimise the RP-relay penalty before SPT switchover; a lower
+\texttt{spt threshold} triggers the switchover sooner at the cost of more (S,G) state.
+
+\textbf{PIM-SSM}: for one-to-many streaming where receivers already know the source address
+(e.g.\ IPTV, financial market-data feeds), PIM-SSM skips the RP/shared-tree machinery entirely
+— receivers IGMPv3-join \texttt{(S,G)} directly — removing the RP as both a scaling bottleneck
+and a single point of failure for session setup, at the cost of needing out-of-band source
+discovery (SSM has no RP to ask).

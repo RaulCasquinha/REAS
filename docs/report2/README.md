@@ -24,6 +24,8 @@ latexmk -pdf template.tex
 
 | Chapter | Report section | Status |
 |---|---|---|
-| Anycast | `chapters/results/anycast.tex` | Not started |
-| IP Multicast Intra-Domain | `chapters/results/multicast-intra.tex` | Not started |
-| IP Multicast Inter-Domain | `chapters/results/multicast-inter.tex` | Not started |
+| Anycast | `chapters/results/anycast.tex` | Complete, backed by real Containerlab/cEOS deployment data (`anycast-multicast/01-anycast/lab_output_*.log`) |
+| IP Multicast Intra-Domain | `chapters/results/multicast-intra.tex` | Complete, backed by real data (`anycast-multicast/02-multicast-intra/lab_output_*.log`). Disclosed gaps: no PIM message timeline capture, only one source/group tested |
+| IP Multicast Inter-Domain | `chapters/results/multicast-inter.tex` | Complete, backed by real data (`anycast-multicast/03-multicast-inter/lab_output_*.log`). Disclosed gap: cross-domain MSDP/PIM control plane fully confirmed working, but actual cross-domain multicast data delivery was not achieved — see the chapter and `REVIEW.md` for the four attempted fixes |
+
+See `REVIEW.md` for the full per-checklist-item breakdown.

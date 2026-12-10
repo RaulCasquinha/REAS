@@ -1,0 +1,59 @@
+! Domain 1 — Router 1 — lo0: 172.16.0.1/32
+! eth1 -> r3 (intra-domain), eth2 -> client (receiver)
+! Candidate Anycast RP for domain 1 (shares Loopback1 with r3, synced via intra-domain MSDP mesh).
+configure terminal
+hostname r1
+!
+interface Loopback0
+   ip address 172.16.0.1/32
+!
+interface Loopback1
+! domain 1's Anycast RP address, also configured on r3
+   ip address 172.16.100.1/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.13.1/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.1.254/24
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.1
+   network 172.16.0.1/32 area 0.0.0.0
+   network 172.16.100.1/32 area 0.0.0.0
+   network 172.16.13.0/24 area 0.0.0.0
+   network 192.168.1.0/24 area 0.0.0.0
+!
+router multicast
+   ipv4
+      routing
+! "software-forwarding sfe" omitted — confirmed a retired no-op on this cEOS
+! build (4.37.0F); see docs/report2/chapters/results/multicast-intra.tex /
+! 02-multicast-intra/configs/r2.txt for the real fix (ip igmp on the
+! source-facing interface too, applied on r3 — the source attaches there,
+! not here, so its DR is never also the currently-active anycast RP; see
+! multicast-inter.tex for why that distinction matters for MSDP SA origination).
+!
+router pim sparse-mode
+! anycast RP address, not r1's own loopback
+   ipv4
+      rp address 172.16.100.1
+!
+router msdp
+! intra-domain mesh with the other anycast-RP candidate (r3)
+   peer 172.16.0.3
+      local-interface Loopback0
+!
+interface Ethernet1
+   pim ipv4 sparse-mode
+!
+interface Ethernet2
+   pim ipv4 sparse-mode
+   ip igmp
+end
+write memory

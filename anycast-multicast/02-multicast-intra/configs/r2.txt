@@ -1,0 +1,59 @@
+! Router 2 — lo0: 172.16.0.2/32. eth2 -> source (first-hop)
+configure terminal
+hostname r2
+!
+interface Loopback0
+   ip address 172.16.0.2/32
+!
+interface Ethernet1
+   no switchport
+   ip address 172.16.12.2/24
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   no switchport
+   ip address 192.168.2.254/24
+!
+interface Ethernet3
+   no switchport
+   ip address 172.16.23.2/24
+   ip ospf network point-to-point
+!
+ip routing
+!
+router ospf 1
+   router-id 172.16.0.2
+   network 172.16.0.2/32 area 0.0.0.0
+   network 172.16.12.0/24 area 0.0.0.0
+   network 172.16.23.0/24 area 0.0.0.0
+   network 192.168.2.0/24 area 0.0.0.0
+!
+router multicast
+   ipv4
+      routing
+!
+! NOTE: the brief's "software-forwarding sfe" workaround is a RETIRED NO-OP on
+! this cEOS build (4.37.0F) — confirmed by reading
+! /usr/lib/python3.9/site-packages/CliPlugin/BessMgrCli.py inside the
+! container, whose handler literally returns without doing anything. The
+! actual fix that got the First-Hop-Router's (S,G) multicast forwarding state
+! to initialize on this build was enabling "ip igmp" on Ethernet2 below, even
+! though it faces the SOURCE, not a receiver. Disclosed in
+! docs/report2/chapters/results/multicast-intra.tex.
+!
+router pim sparse-mode
+   ipv4
+      rp address 172.16.0.3
+!
+interface Ethernet1
+   pim ipv4 sparse-mode
+!
+interface Ethernet2
+! first-hop router toward the multicast source; ip igmp required here too — see note above
+   pim ipv4 sparse-mode
+   ip igmp
+!
+interface Ethernet3
+   pim ipv4 sparse-mode
+end
+write memory
