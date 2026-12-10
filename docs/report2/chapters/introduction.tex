@@ -1,0 +1,15 @@
+\section{Introduction}
+
+This report covers the three chapters of the REAS Anycast and Multicast Project, each building on the previous one:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Anycast}: an OSPF-based anycast service deployed with Containerlab and Arista
+        cEOS routers, where the same loopback address is advertised from multiple routers so
+        clients reach the topologically closest one, including failover when a server goes down.
+  \item \textbf{IP Multicast Intra-Domain}: a PIM-SM topology within a single domain, with IGMP
+        joins, multicast tree construction, and RP redundancy via Anycast RP.
+  \item \textbf{IP Multicast Inter-Domain}: two PIM-SM domains interconnected via MSDP and
+        Anycast RP, exchanging active multicast sources and advertising RP loopbacks externally.
+\end{enumerate}
+
+Each section will present its topology/architecture, configuration used, performance measurements analyzed and analysis of the captured data, along with ``What to include on the report?'' checklist.
