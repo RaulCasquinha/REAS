@@ -6,6 +6,24 @@ set -uo pipefail
 # through the brief's MSDP/eBGP/Anycast-RP verification + RP-failover
 # checks, logging everything to lab_output_<timestamp>.log. See
 # 01-anycast/run-lab.sh's header for the CLAB/AUTO env vars.
+#
+# Brief's "What to include on the report?" checklist (IP Multicast
+# Inter-Domain, docs/work2/anycast_multicast_instructions.md) and what
+# covers it here:
+#   - Topology diagram (routers, links, sources/receivers)   -> report only, not scriptable
+#   - Config snippets for PIM-SM/MSDP/Anycast RP               -> §2 (configs/*.txt pushed)
+#   - show cmds: PIM neighbours                                 -> §4
+#   - show cmds: multicast route entries                        -> §7 (and §8's growth step)
+#   - show cmds: RP mapping information                         -> §4 (show ip pim rp mapping)
+#   - show cmds: MSDP peer status                               -> §3 (peer) + §4 (summary)
+#   - show cmds: active multicast streams/groups                -> §7 (show ip igmp groups)
+#   - Description of MSDP SA message flow on source activation  -> report only (built from §6/§8's sa-cache output)
+#   - Explanation of RP failover process                        -> report only (built from §10/§11's output)
+#   - Capture of routing table changes during RP failover       -> §10/§11 (show ip route <anycast-RP>)
+#   - Anycast RP vs. single-RP analysis                         -> report only
+#   - Scaling recommendations for larger multicast volumes      -> report only
+#   - AutoRP/other-automation discussion                        -> report only (this lab uses static RP, not AutoRP/BSR)
+#   - Complexity comparison vs. the single-domain setup (§2)    -> report only
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -97,50 +115,120 @@ run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'show ip ospf neighbor'"
 run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip ospf neighbor'"
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip bgp summary'"
 run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip bgp summary'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip bgp'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip bgp'"
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip msdp peer'"
 run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip msdp peer'"
 
 # ─────────────────────────────────────────────────────────────────────────────
-hdr "4 · INSTALL IPERF2 ON SOURCE/CLIENT2"
+hdr "4 · VERIFY PIM NEIGHBOURS / RP MAPPING / MSDP SUMMARY"
+run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'show ip pim neighbor'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip pim neighbor'"
+run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip pim neighbor'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip pim neighbor'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip pim rp mapping'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip pim rp mapping'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip msdp summary'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip msdp summary'"
+
+# ─────────────────────────────────────────────────────────────────────────────
+hdr "5 · INSTALL IPERF2 ON ALL FOUR HOSTS"
 # apk install on one node only, then docker cp the binary across — see
 # 02-multicast-intra/run-lab.sh's comment: this host's embedded Docker DNS
 # resolver unpredictably SERVFAILs on some (but not all) of these plain
-# Linux containers, for reasons unrelated to our config.
+# Linux containers, for reasons unrelated to our config. client/source2 also
+# need iperf for §8's reverse-direction stream.
 run "docker exec clab-${LAB}-source apk add iperf"
 run "docker cp clab-${LAB}-source:/usr/bin/iperf /tmp/iperf-${LAB}"
 run "docker cp /tmp/iperf-${LAB} clab-${LAB}-client2:/usr/bin/iperf"
 run "docker exec clab-${LAB}-client2 chmod +x /usr/bin/iperf"
+run "docker cp /tmp/iperf-${LAB} clab-${LAB}-client:/usr/bin/iperf"
+run "docker exec clab-${LAB}-client chmod +x /usr/bin/iperf"
+run "docker cp /tmp/iperf-${LAB} clab-${LAB}-source2:/usr/bin/iperf"
+run "docker exec clab-${LAB}-source2 chmod +x /usr/bin/iperf"
 
 # ─────────────────────────────────────────────────────────────────────────────
-hdr "5 · START CROSS-DOMAIN MULTICAST STREAM"
-run "docker exec -d clab-${LAB}-client2 iperf -s -u -B 239.2.2.2 -i 1"
+hdr "6 · START CROSS-DOMAIN MULTICAST STREAM (239.2.2.2, domain1 -> domain2)"
+# Both ends are long-running and started detached (-d): without redirecting
+# their own stdout to a file *inside* the container, docker exec -d's output
+# is simply discarded — losing the throughput/loss numbers the brief asks
+# for, and specifically the direct evidence for this chapter's disclosed
+# "payload never reached client2" finding. Captured back out in §9.
+run "docker exec -d clab-${LAB}-client2 sh -c 'iperf -s -u -B 239.2.2.2 -i 1 > /tmp/iperf-recv-239.2.2.2.log 2>&1'"
 sleep 2
-run "docker exec -d clab-${LAB}-source iperf -c 239.2.2.2 -u -T 32 -t 120 -i 1"
+run "docker exec -d clab-${LAB}-source sh -c 'iperf -c 239.2.2.2 -u -T 32 -t 120 -i 1 > /tmp/iperf-send-239.2.2.2.log 2>&1'"
 note "letting the stream run for 30s before inspecting state (MSDP SA propagation)"
 sleep 30
 
 # ─────────────────────────────────────────────────────────────────────────────
-hdr "6 · VERIFY CROSS-DOMAIN STATE"
+hdr "7 · VERIFY CROSS-DOMAIN STATE"
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip msdp sa-cache'"
 run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip msdp sa-cache'"
 run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'show ip mroute'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip mroute'"
 run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip mroute'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip mroute'"
 run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'"
+run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'show ip igmp groups'"
+run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip igmp groups'"
+note "documenting the known RPF gap (see multicast-inter.tex) with the actual show ip rpf output"
+run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'show ip rpf 192.168.2.10'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip rpf 192.168.2.10'"
 
 # ─────────────────────────────────────────────────────────────────────────────
-hdr "7 · RP FAILOVER TEST — DOMAIN 1"
+hdr "8 · TREE GROWTH — SECOND SOURCE, REVERSE DIRECTION (239.3.3.3, domain2 -> domain1)"
+note "r1's mroute above has one (S,G) for 239.2.2.2; starting a second, independent stream in the OTHER direction (source2 -> client) to populate a second (S,G) and exercise MSDP SA origination from r6 instead of r3"
+run "docker exec -d clab-${LAB}-client sh -c 'iperf -s -u -B 239.3.3.3 -i 1 > /tmp/iperf-recv-239.3.3.3.log 2>&1'"
+sleep 2
+run "docker exec -d clab-${LAB}-source2 sh -c 'iperf -c 239.3.3.3 -u -T 32 -t 60 -i 1 > /tmp/iperf-send-239.3.3.3.log 2>&1'"
+note "letting the second stream's SA propagate before inspecting state again"
+sleep 30
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip msdp sa-cache'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip msdp sa-cache'"
+run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'show ip mroute'"
+
+# ─────────────────────────────────────────────────────────────────────────────
+hdr "9 · PERFORMANCE METRICS (IPERF LOGS)"
+note "waiting for the 239.3.3.3 stream (60s, started in §8) to finish so its summary line is in the log"
+sleep 50
+run "docker exec clab-${LAB}-client2 cat /tmp/iperf-recv-239.2.2.2.log"
+run "docker exec clab-${LAB}-source cat /tmp/iperf-send-239.2.2.2.log"
+run "docker exec clab-${LAB}-client cat /tmp/iperf-recv-239.3.3.3.log"
+run "docker exec clab-${LAB}-source2 cat /tmp/iperf-send-239.3.3.3.log"
+
+# ─────────────────────────────────────────────────────────────────────────────
+hdr "10 · RP FAILOVER TEST — DOMAIN 1"
 # Check from r3 (domain 1's OTHER anycast-RP candidate), not r4 (domain 2) —
 # shutting down r1's RP loopback only affects domain 1's own RP election.
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip route 172.16.100.1'"
 note "shutting down r1's anycast-RP loopback"
 run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'configure terminal
 interface Loopback1
 shutdown'"
 sleep 10
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'"
+run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip route 172.16.100.1'"
 run "docker exec clab-${LAB}-r3 Cli -p 15 -c 'show ip mroute'"
 note "restoring r1's anycast-RP loopback"
 run "docker exec clab-${LAB}-r1 Cli -p 15 -c 'configure terminal
+interface Loopback1
+no shutdown'"
+
+# ─────────────────────────────────────────────────────────────────────────────
+hdr "11 · RP FAILOVER TEST — DOMAIN 2"
+# Mirrors §10: check from r6 (domain 2's OTHER anycast-RP candidate), not r3.
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip route 172.17.100.1'"
+note "shutting down r4's anycast-RP loopback"
+run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'configure terminal
+interface Loopback1
+shutdown'"
+sleep 10
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip pim rp-hash 239.2.2.2'"
+run "docker exec clab-${LAB}-r6 Cli -p 15 -c 'show ip route 172.17.100.1'"
+note "restoring r4's anycast-RP loopback"
+run "docker exec clab-${LAB}-r4 Cli -p 15 -c 'configure terminal
 interface Loopback1
 no shutdown'"
 
