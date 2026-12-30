@@ -11,20 +11,11 @@ live UDP multicast stream (iperf2), including a link-failure/reconvergence test 
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=0.9cm and 1.4cm]
-  \node[ext] (client) {client\\192.168.1.0/24\\(IGMP receiver)};
-  \node[svc, right=of client] (r1) {r1\\lo0: 172.16.0.1/32};
-  \node[svc, right=2.6cm of r1] (r2) {r2\\lo0: 172.16.0.2/32};
-  \node[ext, right=of r2] (source) {source\\192.168.2.0/24};
-  \node[db, below=1.4cm of {$(r1)!0.5!(r2)$}] (r3) {r3 — RP\\lo0: 172.16.0.3/32};
-  \draw[call] (client) -- (r1);
-  \draw[call] (r1) -- node[above,font=\scriptsize]{172.16.12.0/24} (r2);
-  \draw[call] (r2) -- (source);
-  \draw[call] (r1) -- (r3);
-  \draw[call] (r2) -- (r3);
-\end{tikzpicture}
-\caption{PIM-SM topology. \texttt{r3} is the static Rendezvous Point. \texttt{r1} is the
-last-hop router (toward the receiver), \texttt{r2} the first-hop router (toward the source).}
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/brief-figure2-multicast-topology.png}
+\caption{PIM-SM topology, as given in the brief (\texttt{2-Anycast Multicast.pdf}, Figure 2).
+\texttt{Router 3} (\texttt{r3} here) is the static Rendezvous Point. \texttt{Router 1}
+(\texttt{r1}) is the last-hop router (toward the client/receiver), \texttt{Router 2}
+(\texttt{r2}) the first-hop router (toward the multicast source).}
 \end{figure}
 
 % -----------------------------------------------------------------

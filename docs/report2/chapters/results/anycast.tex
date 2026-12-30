@@ -11,23 +11,14 @@ and evaluated with real deployment, connectivity, and failover tests (see
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=0.9cm and 1.4cm]
-  \node[db] (dns1) {dns1 (ISP\#1)\\192.168.101.0/24\\Lo1: 10.255.255.255/32};
-  \node[svc, below=of dns1] (r1) {r1\\lo0: 172.16.0.1/32};
-  \node[ext, below=of r1] (client) {client (ISP\#3)\\192.168.103.0/24};
-  \node[svc, right=2.2cm of r1] (r2) {r2\\lo0: 172.16.0.2/32};
-  \node[db, above=of r2] (dns2) {dns2 (ISP\#2)\\192.168.102.0/24\\Lo1: 10.255.255.255/32};
-  \draw[call] (dns1) -- (r1);
-  \draw[call] (r1) -- (client);
-  \draw[call] (r1) -- node[above,font=\scriptsize]{172.16.12.0/24} (r2);
-  \draw[call] (r2) -- (dns2);
-\end{tikzpicture}
-\caption{Anycast topology. \texttt{dns1} and \texttt{dns2} each advertise the same loopback
-address (\texttt{10.255.255.255/32}) into OSPF; \texttt{r1}/\texttt{r2} route the client to
-whichever one is topologically closer. The brief's ``Lab Network'' link was dropped for local
-execution (it required a macvlan on a real host uplink interface, not portable and not needed
-for any checklist item — outbound internet comes from Containerlab's own management network
-instead).}
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/anycast/brief-figure1-anycast-topology.png}
+\caption{Anycast topology, as given in the brief (\texttt{2-Anycast Multicast.pdf}, Figure 1).
+\texttt{DNS Server \#1}/\texttt{\#2} (\texttt{dns1}/\texttt{dns2} here) each advertise the same
+loopback address (\texttt{10.255.255.255/32}) into OSPF; \texttt{Router 1}/\texttt{Router 2}
+(\texttt{r1}/\texttt{r2}) route the client to whichever one is topologically closer. The
+brief's ``Lab Network'' link was dropped for local execution (it required a macvlan on a real
+host uplink interface, not portable and not needed for any checklist item — outbound internet
+comes from Containerlab's own management network instead).}
 \end{figure}
 
 % -----------------------------------------------------------------

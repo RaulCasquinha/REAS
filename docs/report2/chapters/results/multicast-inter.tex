@@ -17,6 +17,7 @@ are unaffected: each domain still has 2 candidate RPs sharing one anycast loopba
 
 \begin{figure}[H]
 \centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[node distance=0.9cm and 1.3cm]
   \node[ext] (client) {client\\192.168.1.0/24};
   \node[svc, right=of client] (r1) {r1\\lo0 172.16.0.1/32\\anycast-RP candidate};
@@ -35,7 +36,8 @@ are unaffected: each domain still has 2 candidate RPs sharing one anycast loopba
     \node[draw,dashed,fit=(r6)(r4)(client2)(source2),inner sep=6pt,
           label=above:{\scriptsize Domain 2 — AS 65002}] {};
   \end{scope}
-\end{tikzpicture}
+\end{tikzpicture}%
+}
 \caption{Two PIM-SM domains. \texttt{r3}/\texttt{r6} are the border routers, peering via eBGP
 (unicast reachability) and MSDP (source-active signalling). Within each domain the RP address
 (\texttt{172.16.100.1}/\texttt{172.17.100.1}) is shared by two routers (Anycast RP),
