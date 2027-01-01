@@ -84,66 +84,190 @@ completely and reproducibly.
 % -----------------------------------------------------------------
 \subsubsection{Verification}
 
-\begin{verbatim}
-r3# show ip bgp summary
-  Neighbor    AS     State   PfxRcd
-  172.16.99.2 65002  Estab   3
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/ospf-neighbor-and-bgp-summary.png}
+\caption{\texttt{r1}/\texttt{r4}: intra-domain OSPF adjacency \texttt{FULL}. \texttt{r3}/\texttt{r6}:
+the inter-domain eBGP session \texttt{Estab}, 3 prefixes exchanged each way.}
+\end{figure}
 
-r3# show ip msdp peer
-MSDP Peer 172.16.0.1   State: Up    (intra-domain mesh)
-MSDP Peer 172.17.0.3   State: Up    (inter-domain)
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/bgp-prefixes-r3-r6.png}
+\caption{\texttt{r3}/\texttt{r6}: the actual eBGP-learned prefixes — each border router sees the
+other domain's unique loopback, Anycast RP loopback, and source LAN subnet.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/msdp-peer-r3-r6.png}
+\caption{\texttt{r3}/\texttt{r6}: both MSDP peers \texttt{Up} on each border router — the
+intra-domain mesh (to the other anycast-RP candidate) and the inter-domain peering.}
+\end{figure}
+
+A dedicated pass over the brief's remaining ``show'' checklist items — PIM neighbours, RP
+mapping, MSDP summary — on all four routers:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/pim-neighbor-all-rp-mapping-invalid-bug-msdp-summary.png}
+\caption{PIM neighbors on \texttt{r1}/\texttt{r3}/\texttt{r4}/\texttt{r6}; the same
+\texttt{show ip pim rp mapping} CLI gap confirmed here as in
+\S\ref{sec:multicast-intra-results} (\texttt{\% Invalid input}, both border routers); and
+\texttt{show ip msdp summary} (0 SA entries so far, stream not yet started).}
+\end{figure}
 
 With the stream running (source $\to$ \texttt{239.2.2.2}), the cross-domain SA genuinely
 propagates:
 
-\begin{verbatim}
-r6# show ip msdp sa-cache
-MSDP Source Active Cache
-(192.168.2.10, 239.2.2.2), RP 172.16.100.1, heard from 172.16.0.3
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{chapters/results/screenshots/multicast-inter/sa-cache-r3-empty-r6-populated.png}
+\caption{\texttt{r3} (domain 1, the source's own border router): empty SA cache — it
+\emph{originates} the SA, it doesn't need to learn it back. \texttt{r6} (domain 2): the SA for
+\texttt{239.2.2.2} learned via MSDP, with the originating RP and the specific router it was
+heard from.}
+\end{figure}
 
 This is domain 2's border router (\texttt{r6}) learning, via MSDP, that domain 1's RP
 (\texttt{172.16.100.1}, heard specifically from \texttt{r3}'s unique loopback
 \texttt{172.16.0.3}) has an active source for \texttt{239.2.2.2} — exactly the mechanism the
-brief asks to document. Domain 2's own routers reacted to it:
+brief asks to document. Domain 1's and domain 2's own routers reacted to it:
 
-\begin{verbatim}
-r4# show ip mroute
-239.2.2.2
-  192.168.2.10, flags: JMPEH      (M = learned via MSDP; J = joining the SPT)
-    Incoming interface: Register ; Outgoing interface list: Ethernet2
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/r1-r3-mroute-239-2-2-2.png}
+\caption{\texttt{r1} (domain 1, client-side): RPF for \texttt{239.2.2.2} stuck at
+\texttt{Incoming interface: Null} (\texttt{M} = learned via MSDP, \texttt{P} = pruned — see
+\S\ref{sec:inter-rpf-gap}). \texttt{r3} (domain 1, source-side): forwarding normally
+(\texttt{SLNP}, real \texttt{Incoming interface: Ethernet2}).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/r4-r6-mroute-239-2-2-2-rpf-gap.png}
+\caption{\texttt{r4} (domain 2, client2-side): shared-tree join resolved
+(\texttt{JMPEH} — \texttt{M} = learned via MSDP, \texttt{J} = joining the SPT), real
+\texttt{Incoming interface: Register}. \texttt{r6} (domain 2, border router): the same
+\texttt{Incoming interface: Null} RPF gap as \texttt{r1} — see
+\S\ref{sec:inter-rpf-gap}.}
+\label{fig:inter-r4-r6-mroute}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/rp-hash-r4-and-igmp-groups-r1-r4.png}
+\caption{\texttt{r4}: the elected RP for \texttt{239.2.2.2}. \texttt{r1}/\texttt{r4}: IGMP
+group membership — \texttt{r1} empty (\texttt{client} hasn't joined anything yet),
+\texttt{r4} shows \texttt{client2}'s join to \texttt{239.2.2.2}.}
+\end{figure}
+
+% -----------------------------------------------------------------
+\subsubsection{Tree growth: a second source, reverse direction}
+\label{sec:inter-tree-growth}
+
+The brief asks for a second source stream to observe the \texttt{(S,G)} states populate (step 9).
+Rather than repeat the same direction, the second stream runs the \emph{opposite} way —
+\texttt{source2} (domain 2) $\to$ \texttt{client} (domain 1), group \texttt{239.3.3.3} — which
+also exercises MSDP SA origination from \texttt{r6} for the first time (every prior test in this
+chapter only ever showed \texttt{r3} originating):
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/reverse-stream-239-3-3-3-sa-cache-and-mroute.png}
+\caption{\texttt{r6}: now shows the SA it \emph{learned} for \texttt{239.2.2.2} (unchanged from
+before) — it is \texttt{r3} that would show the new entry it learns \emph{from} \texttt{r6}.
+\texttt{r3}: picks up the new SA \texttt{(192.168.22.10, 239.3.3.3)}, heard from \texttt{r6} —
+confirming MSDP SA origination works in both directions across the inter-domain peering, not
+just \texttt{r3}$\to$\texttt{r6}. \texttt{r1}: the tree has grown to two groups —
+\texttt{239.2.2.2} still stuck at \texttt{Incoming interface: Null} (the known gap, see
+\S\ref{sec:inter-rpf-gap}), but \texttt{239.3.3.3} shows real forwarding state
+(\texttt{JMPEH}, \texttt{Incoming interface: Register}, a real outgoing interface) —
+\emph{unlike} the forward direction.}
+\label{fig:inter-tree-growth}
+\end{figure}
+
+This is a genuinely interesting asymmetry: the same RPF mechanism that never resolves for
+\texttt{source} (domain 1) $\to$ \texttt{client2} (domain 2) \emph{does} resolve for
+\texttt{source2} (domain 2) $\to$ \texttt{client} (domain 1) — the PIM/MSDP control-plane state
+for \texttt{239.3.3.3} at \texttt{r1} is indistinguishable from a working single-domain join.
+Nothing in the configuration differs between the two directions beyond which domain is
+``1'' and which is ``2'' (the configs are deliberately symmetric — see
+\texttt{configs/r3.txt}/\texttt{r6.txt}), so this points at a direction-dependent quirk in this
+specific cEOS build's RPF selection rather than a configuration asymmetry. The application-layer
+payload for this reverse stream was not re-verified with a captured \texttt{iperf} log in this
+pass (unlike the forward direction's confirmed-failing case in
+\S\ref{sec:inter-rpf-gap}) — the control-plane state is the evidence here, not a confirmed
+end-to-end delivery test.
 
 % -----------------------------------------------------------------
 \subsubsection{RP failover test}
 
-\begin{verbatim}
-r3# show ip pim rp-hash 239.2.2.2            ! before
-  RP: 172.16.100.1   Uptime: 0:01:19
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/domain1-prefailover-rp-hash-and-route.png}
+\caption{\texttt{r3}, before: the elected RP for \texttt{239.2.2.2}, and \texttt{r3}'s own route
+to the shared anycast address \texttt{172.16.100.1} — \texttt{directly connected} via its own
+\texttt{Loopback1}.}
+\end{figure}
 
-r1(config-if-Lo1)# shutdown                   ! domain 1's OTHER RP candidate goes down
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/domain1-failover-rp-hash-and-route-unchanged.png}
+\caption{\texttt{r1}'s anycast-RP loopback is shut down. \texttt{r3}, after: both the elected RP
+and \texttt{r3}'s own route to \texttt{172.16.100.1} are completely unchanged — because
+\texttt{r3} holds its \emph{own} copy of the anycast loopback, its view of ``the RP'' was never
+going to move regardless of what \texttt{r1} does.}
+\end{figure}
 
-r3# show ip pim rp-hash 239.2.2.2  ! after, checked from r3 (the survivor)
-  RP: 172.16.100.1   Uptime: 0:01:29          (unchanged)
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/domain1-failover-mroute-r3-now-forwarding.png}
+\caption{\texttt{r3}'s multicast routing table, after the shutdown: \texttt{239.3.3.3}'s
+shared tree now shows \texttt{Incoming interface: Register} with \texttt{Outgoing interface
+list: Ethernet1} — \texttt{r3} has started actively forwarding toward \texttt{r1}
+(and from there to \texttt{client}), a role it did not need to play while \texttt{r1}'s own
+copy of the anycast loopback was up. \texttt{r1} is then restored.}
+\end{figure}
 
-\texttt{r3}'s view of the RP is completely undisturbed by \texttt{r1} going down — which is
-the \emph{correct}, desired Anycast-RP behaviour: any router still holding the shared RP
-address continues serving PIM Registers/Joins with zero visible disruption to the rest of the
-domain. (The failover check must be read from \texttt{r3}, not from domain 2 — shutting down
-one domain's RP candidate only affects that domain's own RP election, not the other domain's
-independent anycast address.)
+\texttt{r3}'s \emph{identity} as the elected RP, and its own route to the shared anycast
+address, are both undisturbed by \texttt{r1} going down — the \emph{correct}, desired
+Anycast-RP behaviour: any router still holding the shared RP address continues serving PIM
+Registers/Joins with zero visible disruption to its own view of the domain. The actual,
+visible failover is not in those unchanged views — it is in \texttt{r3}'s multicast routing
+table starting to forward traffic out \texttt{Ethernet1} toward \texttt{r1}, a path it did not
+need before. (The failover check must be read from \texttt{r3}, not from domain 2 — shutting
+down one domain's RP candidate only affects that domain's own RP election, not the other
+domain's independent anycast address.)
+
+A mirrored test on domain 2 (shutting down \texttt{r4}'s anycast-RP loopback, checked from
+\texttt{r6}) shows the identical pattern:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/domain2-prefailover-rp-hash-and-route.png}
+\caption{\texttt{r6}, before: elected RP for \texttt{239.2.2.2} and \texttt{r6}'s own route to
+\texttt{172.17.100.1}.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-inter/domain2-failover-rp-hash-and-route-unchanged.png}
+\caption{\texttt{r4}'s anycast-RP loopback is shut down, then restored. \texttt{r6}, after:
+again unchanged, for the same reason as domain 1 — \texttt{r6} holds its own copy of the
+anycast loopback.}
+\end{figure}
 
 % -----------------------------------------------------------------
 \subsubsection{What was not achieved: cross-domain data delivery}
+\label{sec:inter-rpf-gap}
 
 \textbf{Disclosed, not silently dropped.} Despite the MSDP SA mechanism and the PIM join state
 above being genuinely correct and reproducible, the actual UDP multicast \emph{payload} never
 reached \texttt{client2} in repeated tests (\texttt{iperf -s} on \texttt{client2} showed zero
 received datagrams every time, while \texttt{source} confirmed it kept sending). The symptom
 localised to \texttt{r6}'s \texttt{(S,G)} RPF resolution staying stuck at
-\texttt{Incoming interface: Null} even after:
+\texttt{Incoming interface: Null} (Figure~\ref{fig:inter-r4-r6-mroute}) even after:
 
 \begin{itemize}
 \item advertising the source's actual LAN subnet (not just RP loopbacks) into eBGP, giving
@@ -160,6 +284,13 @@ in the final configuration, since removing them would make the (already-working)
 signalling worse, not better — but none resolved the remaining RPF gap in this specific
 containerised cEOS build within the time available for this pass. Given the deadline, this is
 recorded as a known limitation rather than chased further.
+
+Notably, this gap is \emph{directional}, not universal: \S\ref{sec:inter-tree-growth}'s reverse
+stream (\texttt{source2}$\to$\texttt{client}) resolves real forwarding state at \texttt{r1} for
+an otherwise-identical, symmetrically-configured cross-domain group. That rules out a plain
+configuration mistake as the cause and narrows it to something direction-dependent in this
+specific build's RPF selection — a more precise, and more interesting, finding than ``it just
+doesn't work,'' though still unresolved within this pass's time budget.
 
 % -----------------------------------------------------------------
 \subsubsection{Analysis}

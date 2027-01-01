@@ -36,7 +36,7 @@ interface Ethernet2            ! r2, toward source
    ip igmp                     ! required even though it faces the SOURCE, not a receiver
 \end{verbatim}
 
-\textbf{Two real bugs found and fixed during testing:}
+\textbf{Three real bugs found during testing (two fixed, one a confirmed CLI gap):}
 
 \begin{enumerate}
 \item \textbf{The brief's own suggested fix doesn't work on this build.} The brief anticipates
@@ -60,45 +60,56 @@ comment to its own standalone \texttt{!} line (EOS's native comment syntax) fixe
 and reproducibly across every subsequent run. This is disclosed here because it directly
 explains why multiple re-runs during debugging showed inconsistent PIM/IGMP state for the
 \emph{same} configuration file.
+\item \textbf{\texttt{show ip pim rp mapping} does not exist on this cEOS build.} The brief's
+checklist asks for ``RP mapping information''; the natural command for that returns
+\texttt{\% Invalid input at line 1} on every router tested (Figure~\ref{fig:intra-rp-hash}).
+\texttt{show ip pim rp-hash <group>} is used instead throughout this chapter — it reports the
+same elected RP, just per-group rather than as a standing table.
 \end{enumerate}
 
 % -----------------------------------------------------------------
 \subsubsection{Verification}
 
-\begin{verbatim}
-r1# show ip pim neighbor
-Neighbor Address  Interface  Mode    Transport
-172.16.12.2        Ethernet1  sparse  datagram
-172.16.13.3        Ethernet3  sparse  datagram
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/pim-neighbor-r1-r2-r3.png}
+\caption{\texttt{r1}/\texttt{r2}/\texttt{r3}: PIM neighbors adjacent on every link, confirming
+the full triangle is up before any stream starts.}
+\end{figure}
 
-r1# show ip igmp interface Ethernet2
-  IGMP on this interface: enabled
-  IGMP querier: 192.168.1.254
-  Multicast groups joined:
-    239.1.1.1
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/rp-hash-pim-interface-and-rp-mapping-invalid-bug.png}
+\caption{\texttt{r1}: the elected RP for \texttt{239.1.1.1} (\texttt{show ip pim rp-hash}), the
+CLI gap (\texttt{show ip pim rp mapping}), and per-interface PIM state (DR, hello/join-prune
+timers) on all three routers.}
+\label{fig:intra-rp-hash}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{chapters/results/screenshots/multicast-intra/igmp-interface-and-groups-239-1-1-1.png}
+\caption{\texttt{r1}: the client's IGMP join to \texttt{239.1.1.1}, shown both per-interface
+and in the IGMP group table.}
+\end{figure}
 
 After starting an iperf2 UDP stream (source $\to$ \texttt{239.1.1.1}, client joined via
 \texttt{iperf -s -u -B 239.1.1.1}), all three routers show real forwarding state:
 
-\begin{verbatim}
-r1# show ip mroute
-239.1.1.1
-  0.0.0.0, flags: W              (*,G shared tree, RP 172.16.0.3)
-    Incoming interface: Ethernet3 ; Outgoing interface list: Ethernet2
-  192.168.2.10, flags: SRP       (S,G source tree, SPT switchover)
-    Incoming interface: Ethernet1 ; Outgoing interface list: Ethernet2
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{chapters/results/screenshots/multicast-intra/r1-mroute-239-1-1-1.png}
+\caption{\texttt{r1}: shared tree \texttt{(*,G)} rooted at the RP (\texttt{W} flag) and
+source tree \texttt{(S,G)} after SPT switchover (\texttt{S}/\texttt{R}/\texttt{P} flags),
+coexisting for \texttt{239.1.1.1}.}
+\end{figure}
 
-r2# show ip mroute
-239.1.1.1
-  192.168.2.10, flags: SLP       (source directly attached, L = local)
-    Incoming interface: Ethernet2 ; Outgoing interface list: Ethernet1
-
-r3# show ip mroute                 (RP)
-239.1.1.1
-  0.0.0.0, flags: WL
-    Incoming interface: Register ; Outgoing interface list: Ethernet1
-\end{verbatim}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/r2-r3-mroute-239-1-1-1.png}
+\caption{\texttt{r2} (first-hop, source directly attached — \texttt{L} flag) and \texttt{r3}
+(the RP, \texttt{Incoming interface: Register}).}
+\end{figure}
 
 End-to-end delivery was confirmed directly at the application layer, not just the control
 plane:
@@ -113,35 +124,48 @@ client$ iperf -s -u -B 239.1.1.1
 \end{verbatim}
 
 % -----------------------------------------------------------------
+\subsubsection{Tree growth}
+
+A second, independent stream to a new group (\texttt{239.1.1.2}) was started while the first
+was still running, to observe the delivery tree grow rather than just exist:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/tree-growth-igmp-groups-and-mroute-two-groups.png}
+\caption{\texttt{r1}: the IGMP group table and \texttt{show ip mroute} both grow from one
+entry (\texttt{239.1.1.1}) to two (\texttt{239.1.1.1}, \texttt{239.1.1.2}) once the second
+source activates — each with its own independent \texttt{(*,G)}/\texttt{(S,G)} pair.}
+\end{figure}
+
+The two groups share nothing beyond the RP: each gets its own shared-tree and source-tree state,
+confirming the per-group nature of PIM-SM's join/prune state — adding receivers or sources is
+additive, not a change to existing groups' forwarding state.
+
+% -----------------------------------------------------------------
 \subsubsection{Failure and reconvergence test}
 
 The \texttt{r1}$\leftrightarrow$\texttt{r3} link was administratively shut down while the
 stream was running:
 
-\begin{verbatim}
-r1(config)# interface Ethernet3
-r1(config-if-Et3)# shutdown
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/failover-shutdown-r1-r3-link-mroute-rerouted.png}
+\caption{\texttt{r1}: after \texttt{interface Ethernet3 / shutdown}, both groups' RPF interface
+moves from \texttt{Ethernet3} (direct path to the RP) to \texttt{Ethernet1} (via \texttt{r2},
+cost 30).}
+\end{figure}
 
-r1# show ip mroute                                        ! reconverged via r2 instead
-239.1.1.1
-  0.0.0.0, flags: W
-    Incoming interface: Ethernet1                           (was Ethernet3)
-    RPF route: [U] 172.16.0.3/32 [110/30] via 172.16.12.2    (now via r2, cost 30)
-  192.168.2.10, flags: SP
-    Incoming interface: Ethernet1
-    RPF route: [U] 192.168.2.0/24 [110/20] via 172.16.12.2
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{chapters/results/screenshots/multicast-intra/failover-restore-r1-r3-link-mroute-reverted.png}
+\caption{\texttt{r1}: after \texttt{no shutdown}, both groups revert to \texttt{Ethernet3} —
+the direct path to the RP.}
+\end{figure}
 
-r1(config-if-Et3)# no shutdown                             ! restored
-r1# show ip mroute
-239.1.1.1
-  0.0.0.0, flags: W
-    Incoming interface: Ethernet3                           (reverted to direct path to RP)
-\end{verbatim}
-
-Both the shared-tree \texttt{(*,G)} and source-tree \texttt{(S,G)} entries re-point their RPF
-interface to the surviving path (via \texttt{r2}) within the test's 10\,s settle window, and
-revert cleanly once the link is restored — real PIM-SM reconvergence, not a cosmetic state
-change.
+Both the shared-tree \texttt{(*,G)} and source-tree \texttt{(S,G)} entries — for \emph{both}
+groups from the tree-growth step above — re-point their RPF interface to the surviving path
+(via \texttt{r2}) within the test's 10\,s settle window, and revert cleanly once the link is
+restored — real PIM-SM reconvergence, not a cosmetic state change.
 
 % -----------------------------------------------------------------
 \subsubsection{Analysis}
